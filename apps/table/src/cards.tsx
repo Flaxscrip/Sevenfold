@@ -53,7 +53,7 @@ function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JS
   );
 }
 
-export function Card({ item, face }: { item: VaultItem; face?: CardFace }): React.JSX.Element {
+export function Card({ item, face, revealing }: { item: VaultItem; face?: CardFace; revealing?: boolean }): React.JSX.Element {
   // Scaffold: no evidence-group / tag signals in `VaultItem` yet, so veracity computes to `common`.
   // Richer inputs (classification tags, cross-witness counts) arrive with the enrichment path.
   const veracity = veracityOf({});
@@ -67,7 +67,7 @@ export function Card({ item, face }: { item: VaultItem; face?: CardFace }): Reac
   const verClass = sealed ? '' : `v-${display.tier}`;
 
   return (
-    <div className={`card ${verClass}`.trim()}>
+    <div className={`card ${verClass} ${revealing ? 'revealing' : ''}`.trim()}>
       <div className={`frame ${frameClass}`}>
         <div className="type-line">
           <span className="kind">{item.kind}</span>

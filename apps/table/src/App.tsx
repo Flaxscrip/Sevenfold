@@ -1,17 +1,20 @@
 /**
- * The Table — the play surface. Loads a vault snapshot, hydrates each card's face through the Warden
- * (PUBLIC-only in P1; everything else renders obsidian), and lays the cards out as a spread.
+ * The Table — the play surface. Loads a vault snapshot + the born-obsidian triage queue, hydrates each
+ * revealed card's face through the Warden (tier STANDING on the home plane), and lays cards out as a
+ * spread. Triage is the reveal: confirming a quarantined card flips it into the spread and fires
+ * `card:reveal` on the kernel bus (the Lattice's future feed, P2). Live `triage-confirmed` /
+ * `submission-stored` SSE keeps the queue current when a Witness submits or another surface confirms.
  *
- * Data source: mock by default so `npm run dev:table` runs standalone; set `VITE_DATASOURCE=live` to
- * drive a running Warden control daemon. A kernel event bus is instantiated here — it will carry
- * `card:reveal` etc. once triage lands (P1, next step); wired now so the plumbing exists.
+ * Data source: mock by default so `npm run dev:table` runs standalone; `VITE_DATASOURCE=live` drives a
+ * running Warden control daemon.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { WardenSnapshot } from '@hearthold/control-types';
 import { createBus } from '@sevenfold/cardstock/bus';
 
 import { Card } from './cards';
-import { liveSource, type CardFace, type DataSource } from './warden';
+import { TriageCard } from './triage';
+import { liveSource, type CardFace, type DataSource, type TriageItem } from './warden';
 import { mockSource } from './mock';
 
 type Theme = 'hearth' | 'ledger';
@@ -23,10 +26,15 @@ const IS_LIVE = source === liveSource;
 // PUBLIC/LOW faces, obsidian above. A live Signet step-up (production wiring) would raise this.
 const SESSION_TIER = 1;
 
+// Events that mean "the vault or queue changed underneath us" — refetch when they arrive.
+const REFRESH_EVENTS = new Set(['triage-confirmed', 'submission-stored']);
+
 export function App(): React.JSX.Element {
   const bus = useMemo(() => createBus(), []);
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
   const [faces, setFaces] = useState<Record<string, CardFace>>({});
+  const [queue, setQueue] = useState<TriageItem[]>([]);
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [theme, setTheme] = useState<Theme>('hearth');
   const [error, setError] = useState<string | null>(null);
 
@@ -34,37 +42,60 @@ export function App(): React.JSX.Element {
     document.body.className = `theme-${theme}`;
   }, [theme]);
 
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      try {
-        const snap = await source.snapshot();
-        if (!live) return;
-        setSnapshot(snap);
-        // Request every face at the session tier; the Warden decides what hydrates. A refusal comes
-        // back as a `granted:false` CardFace (obsidian); a real failure throws → we drop that entry,
-        // and the Card renders obsidian for the absent face rather than the whole spread failing.
-        const settled = await Promise.all(
-          snap.vault.map(async (item) => {
-            try {
-              return [item.id, await source.faces.getCardFace(item.id, SESSION_TIER)] as const;
-            } catch {
-              return null;
-            }
-          }),
-        );
-        if (live) setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
-      } catch (e) {
-        if (live) setError(e instanceof Error ? e.message : String(e));
-      }
-    })();
-    return () => {
-      live = false;
-    };
+  // Pull the whole surface: vault snapshot, every card's face (at the session tier), and the queue.
+  const refresh = useCallback(async () => {
+    const [snap, q] = await Promise.all([source.snapshot(), source.triage()]);
+    const settled = await Promise.all(
+      snap.vault.map(async (item) => {
+        try {
+          return [item.id, await source.faces.getCardFace(item.id, SESSION_TIER)] as const;
+        } catch {
+          return null; // unknown artefact / unseal error → absent face → obsidian, never a crash
+        }
+      }),
+    );
+    setSnapshot(snap);
+    setQueue(q);
+    setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
   }, []);
 
-  // Bus is not yet emitted from (triage is the next step) — reference it so the wiring is intentional.
-  void bus;
+  useEffect(() => {
+    void refresh().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [refresh]);
+
+  // `card:reveal` marks a card for the flip-in animation. The bus is the kernel seam a future Lattice
+  // (P2) folds over; here it drives the booster-pack reveal.
+  useEffect(() => bus.on('card:reveal', ({ cardId }) => setRevealed((prev) => new Set(prev).add(cardId))), [bus]);
+
+  // Live stream: a Witness submission or a confirm elsewhere means refetch.
+  useEffect(() => source.subscribe((e) => {
+    if (REFRESH_EVENTS.has(e.type)) void refresh().catch(() => undefined);
+  }), [refresh]);
+
+  const confirm = useCallback(
+    async (item: TriageItem, sensitivity: number) => {
+      try {
+        await source.confirmTriage(item.artefactId, sensitivity);
+        bus.emit('card:reveal', { cardId: item.artefactId }); // kernel event on confirm
+        await refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [bus, refresh],
+  );
+
+  const confirmAll = useCallback(async () => {
+    try {
+      for (const item of queue) {
+        await source.confirmTriage(item.artefactId, item.proposedSensitivity);
+        bus.emit('card:reveal', { cardId: item.artefactId });
+      }
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [queue, bus, refresh]);
 
   return (
     <div className="app">
@@ -82,11 +113,27 @@ export function App(): React.JSX.Element {
         </div>
       </header>
 
-      {error && <p className="error">Could not reach the Warden: {error}</p>}
+      {error && <p className="error">Warden error: {error}</p>}
+
+      {queue.length > 0 && (
+        <section className="triage-tray">
+          <div className="tray-head">
+            <h2>Triage — {queue.length} obsidian</h2>
+            <button className="confirm-all" onClick={() => void confirmAll()}>
+              Confirm all (as proposed)
+            </button>
+          </div>
+          <div className="spread">
+            {queue.map((item) => (
+              <TriageCard key={item.artefactId} item={item} onConfirm={(s) => void confirm(item, s)} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <main className="spread">
         {snapshot?.vault.map((item) => (
-          <Card key={item.id} item={item} face={faces[item.id]} />
+          <Card key={item.id} item={item} face={faces[item.id]} revealing={revealed.has(item.id)} />
         ))}
         {snapshot && snapshot.vault.length === 0 && <p className="empty">The vault is empty.</p>}
       </main>

@@ -17,6 +17,10 @@ An npm workspace with a kernel library and a UI app:
   are obsidian until a Signet step-up raises the tier (production wiring). Runs standalone on a mock
   vault by default (`npm run dev:table`); `VITE_DATASOURCE=live` drives a running Warden control daemon
   (`:4310`). Face bytes are base64, held in React state for render only — never cached (G2).
+  **Triage/reveal** is wired: the born-obsidian queue (`GET /api/triage`) renders fully obsidian (G1),
+  confirm/adjust at a chosen sensitivity (`POST /api/triage/confirm`) flips a card into the spread and
+  fires `card:reveal` on `createBus()` (the Lattice's future feed), batch-confirm supported, and live
+  `triage-confirmed`/`submission-stored` SSE (`/api/events`) refreshes the surface.
 
 Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
 `P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.

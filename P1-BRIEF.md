@@ -85,7 +85,12 @@ sevenfold side:
   Runs standalone on a mock vault (`npm run dev:table`); typechecks + browser-builds against the real
   types, bundle proven free of `node:*`/`@didcid`. Event bus **runtime** (`createBus`) shipped. Remaining
   before fully checked: verify live against a running Warden control daemon (`:4310`).
-- [ ] Triage flow: obsidian → reveal → sealed, batch confirm, `card:reveal` events firing on the implemented bus
+- [~] Triage flow: born-obsidian queue (`GET /api/triage`) renders fully obsidian (G1: no border/pips,
+  dashed pending seal); confirm/adjust at a chosen sensitivity (`POST /api/triage/confirm`) flips the
+  card into the spread with a booster-pack reveal animation; **`card:reveal` fires on `createBus()`** on
+  each confirm; batch "confirm all (as proposed)" supported; live `triage-confirmed`/`submission-stored`
+  SSE refreshes the surface. Mock source drives the full confirm→reveal loop standalone. Typechecks +
+  browser-builds against the real types. Remaining: live verification against a running Warden daemon.
 - [ ] Decks UI over `DeckStore` + Table-state snapshot round-trip from the app
 - [ ] Hearth ↔ Ledger switch with automated token-invariance check (G1 asserted in both themes)
 - [ ] Divination draft card → forge → scroll card → burn, driven from the UI
