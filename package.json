@@ -11,7 +11,9 @@
   "scripts": {
     "build": "tsc --build",
     "clean": "tsc --build --clean",
-    "e2e:veracity": "npm run build && node --experimental-strip-types scripts/e2e-veracity.ts"
+    "e2e:veracity": "npm run build && node --experimental-strip-types scripts/e2e-veracity.ts",
+    "e2e:deck": "npm run build && node --experimental-strip-types scripts/e2e-deck.ts",
+    "e2e": "npm run e2e:veracity && npm run e2e:deck"
   },
   "engines": {
     "node": ">=22"

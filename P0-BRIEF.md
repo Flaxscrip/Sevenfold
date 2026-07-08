@@ -172,7 +172,7 @@ hearthold side:
 
 sevenfold side:
 - [x] This brief moved into the sevenfold repo, pointer left in hearthold
-- [ ] Repo scaffolded (`packages/cardstock`, pnpm, TS config mirroring hearthold's)
-- [ ] `veracityOf()` passing V1–V9 + `displayVeracity()` passing V10–V11 (G1)
-- [ ] `decks.json` store + round-trip test
+- [x] Repo scaffolded (`packages/cardstock`; **decided 2026-07-08: npm workspaces**, not pnpm — matches hearthold's actual tooling; TS config mirrors hearthold's)
+- [x] `veracityOf()` passing V1–V9 + `displayVeracity()` passing V10–V11 (G1) — `npm run e2e:veracity`
+- [x] `decks.json` store + round-trip test — `DeckStore` (upsert-by-name), `npm run e2e:deck`
 - [ ] TableState snapshot to an Archon Vault, read back on "another device" (second handle); type admits refs only (G2), shared-ref commitments specified (G3)

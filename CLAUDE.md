@@ -7,17 +7,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Scaffolded: an npm workspace with one package, `packages/cardstock` (`@sevenfold/cardstock`), depending
 on `@hearthold/core` via a local `file:` link (see Package linking below). `veracityOf()` +
 `displayVeracity()` are implemented and pass all P0 test vectors (V1–V11) via `npm run e2e:veracity`.
-Deck, TableState, and the event bus are scaffolded as types only — no I/O implementation yet (see P0
-build scope). **Read `P0-BRIEF.md` first** — it is the authoritative source for what to build and in
-what order; treat this file as an index into it, not a replacement.
+`DeckStore` (the `decks.json` file-backed store) is implemented and round-trip tested via
+`npm run e2e:deck`. TableState and the event bus are still scaffolded as types only — no I/O
+implementation yet (see P0 build scope). **Read `P0-BRIEF.md` first** — it is the authoritative source
+for what to build and in what order; treat this file as an index into it, not a replacement.
 
 ### Commands
 
 ```bash
-npm install          # resolves @hearthold/core via the file: link — needs ~/hearthold built first
-npm run build         # tsc --build across the workspace (project references)
-npm run clean         # tsc --build --clean
+npm install       # resolves @hearthold/core via the file: link — needs ~/hearthold built first
+npm run build     # tsc --build across the workspace (project references)
+npm run clean     # tsc --build --clean
+npm run e2e       # everything below, in sequence
 npm run e2e:veracity  # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
+npm run e2e:deck      # decks.json round-trip against a temp dir — pure filesystem, no node needed
 ```
 
 If `@hearthold/core` types don't resolve, it's almost always because `~/hearthold` hasn't been rebuilt
@@ -120,8 +123,10 @@ scratch. Status of each P0 item, this repo:
    a field on `Artefact`. Note: `VeracityInput.artefact` is typed as a local `ArtefactShape` (`{ kind?,
    metadata? }`), not an import of Warden's `Artefact` — `Artefact` lives in `@hearthold/warden`, an app
    package outside Sevenfold's published-package boundary; the derivation rules don't read it anyway.
-2. `Deck` — **type only**, `packages/cardstock/src/deck.ts`. The `decks.json` file-backed store +
-   round-trip test (mirroring Hearthold's `VaultStore` pattern) is not yet built.
+2. `Deck` + `DeckStore` — **implemented**, `packages/cardstock/src/deck.ts`. Same minimal file-backed
+   pattern as Hearthold's `VaultStore` (`decks.json` in the client's data folder), except `put()`
+   upserts by `name` rather than appending — Decks are user-curated/named, not an append-only log like
+   artefacts. Round-trip tested via `npm run e2e:deck` (`scripts/e2e-deck.ts`).
 3. `TableState` — **type only**, `packages/cardstock/src/table-state.ts`. Writing/reading a snapshot to
    an Archon Vault item via `add_vault_item` is not yet built.
 4. Kernel event bus — **type-only spec**, `packages/cardstock/src/events.ts` (`CARDSTOCK_EVENT_NAMES`,
