@@ -45,6 +45,7 @@ npm run build         # tsc --build across packages (cardstock); the app builds 
 npm run clean         # tsc --build --clean
 npm run dev:table     # build cardstock, then vite dev the Table at http://localhost:5174 (mock vault)
 npm run build:table   # build cardstock, then vite production build of the Table (also the browser-leak check)
+npm run test:table    # vitest — the Table's component tests (theme token-contract / G1 invariance)
 npm run e2e           # pure tests only, in sequence (veracity + deck) — no node needed
 npm run e2e:veracity     # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
 npm run e2e:deck         # decks.json round-trip against a temp dir — pure filesystem, no node needed

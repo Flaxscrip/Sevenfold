@@ -1,0 +1,121 @@
+/**
+ * Theme token-contract check (P1 §4). A theme (Hearth / Ledger) may restyle every token but must
+ * **remap or hide none** — the semantic state a card renders (sealed? which tier? seal state? face
+ * hidden?) is a pure function of the card data, independent of the theme. This locks that:
+ *   1. the semantic markup a Card produces is byte-identical under both themes;
+ *   2. G1 holds in both themes (a SEALED card shows the seal only — no border, no tier, face obsidian);
+ *   3. accessibility: sensitivity carries a text label, never colour alone;
+ *   4. the CSS contract — semantic tokens live in :root (a theme can't remap them), both themes define
+ *      the exact same surface-token set (nothing hidden), and the seal has a glyph in every theme.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test } from 'vitest';
+import type { SensitivityName, VaultItem } from '@hearthold/control-types';
+
+import { Card } from './cards';
+import type { CardFace } from './warden';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+interface Fixture {
+  item: VaultItem;
+  face: CardFace;
+}
+
+const mkItem = (id: string, kind: string, s: number, name: SensitivityName): VaultItem => ({
+  id,
+  kind,
+  sensitivity: s,
+  sensitivityName: name,
+  observedAt: '2026-07-06T00:00:00Z',
+});
+const granted = (id: string, s: number, name: SensitivityName): CardFace => ({ artefactId: id, granted: true, face: btoa('face'), mimeType: 'text/plain', sensitivity: s, sensitivityName: name });
+const refused = (id: string, s: number, name: SensitivityName): CardFace => ({ artefactId: id, granted: false, reason: 'above tier', sensitivity: s, sensitivityName: name });
+
+const FIXTURES: Record<string, Fixture> = {
+  publicGranted: { item: mkItem('a', 'document', 0, 'PUBLIC'), face: granted('a', 0, 'PUBLIC') },
+  lowGranted: { item: mkItem('b', 'location', 1, 'LOW'), face: granted('b', 1, 'LOW') },
+  mediumRefused: { item: mkItem('c', 'document', 2, 'MEDIUM'), face: refused('c', 2, 'MEDIUM') },
+  sealed: { item: mkItem('d', 'document', 4, 'SEALED'), face: refused('d', 4, 'SEALED') },
+};
+
+const THEMES = ['hearth', 'ledger'] as const;
+
+function render(theme: string, f: Fixture): string {
+  // The themed wrapper must NOT change what the Card renders — Card is theme-agnostic by design.
+  return renderToStaticMarkup(
+    <div className={`theme-${theme}`}>
+      <Card item={f.item} face={f.face} />
+    </div>,
+  );
+}
+
+/** The semantic-bearing markup (colour-independent): border tier, sensitivity frame, tier badge, seal, face. */
+function semanticOf(html: string): Record<string, string | null> {
+  return {
+    cardClasses: (html.match(/class="card ?([^"]*)"/)?.[1] ?? '').trim(),
+    frameClass: html.match(/frame (s-\w+)/)?.[1] ?? '',
+    badgeTier: html.match(/class="badge b-(\w+)"/)?.[1] ?? null,
+    sealState: /class="seal ok"/.test(html) ? 'ok' : 'plain',
+    faceState: /face obsidian/.test(html) ? 'obsidian' : 'content',
+  };
+}
+
+describe('rendering is theme-invariant', () => {
+  test('semantic state is identical under Hearth and Ledger for every card', () => {
+    for (const [name, f] of Object.entries(FIXTURES)) {
+      const [hearth, ledger] = THEMES.map((t) => semanticOf(render(t, f)));
+      expect(ledger, `fixture "${name}" must render identical semantics in both themes`).toEqual(hearth);
+    }
+  });
+
+  test('G1: a SEALED card shows the seal only — no veracity border, no tier badge, face obsidian (both themes)', () => {
+    for (const theme of THEMES) {
+      const s = semanticOf(render(theme, FIXTURES.sealed as Fixture));
+      expect(s.cardClasses, `${theme}: no veracity border on a sealed card`).toBe('');
+      expect(s.badgeTier, `${theme}: no tier/royal marker on a sealed card`).toBeNull();
+      expect(s.faceState, `${theme}: sealed face is obsidian`).toBe('obsidian');
+    }
+  });
+
+  test('accessibility: sensitivity carries a text label, never colour alone (both themes)', () => {
+    for (const theme of THEMES) {
+      for (const f of Object.values(FIXTURES)) {
+        expect(render(theme, f)).toContain(`>${f.item.sensitivityName}<`);
+      }
+    }
+  });
+});
+
+describe('tokens.css contract', () => {
+  const css = readFileSync(join(here, 'tokens.css'), 'utf8');
+  const block = (sel: string): string => css.match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const vars = (body: string): Set<string> => new Set([...body.matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1] as string));
+
+  const root = vars(block(':root'));
+  const hearth = vars(block('body\\.theme-hearth'));
+  const ledger = vars(block('body\\.theme-ledger'));
+
+  const SEMANTIC = ['sens-public', 'sens-low', 'sens-medium', 'sens-high', 'sens-sealed', 'ver-common', 'ver-uncommon', 'ver-rare', 'ver-mythic'];
+
+  test('semantic tokens live in :root — a theme cannot remap them', () => {
+    for (const t of SEMANTIC) {
+      expect(root.has(t), `:root must define ${t}`).toBe(true);
+      expect(hearth.has(t), `hearth must not redefine semantic token ${t}`).toBe(false);
+      expect(ledger.has(t), `ledger must not redefine semantic token ${t}`).toBe(false);
+    }
+  });
+
+  test('both themes define the exact same surface-token set — nothing hidden in one theme', () => {
+    expect([...ledger].sort()).toEqual([...hearth].sort());
+  });
+
+  test('the seal has a glyph (icon) form in every theme — never colour alone', () => {
+    expect(hearth.has('seal-symbol')).toBe(true);
+    expect(ledger.has('seal-symbol')).toBe(true);
+  });
+});

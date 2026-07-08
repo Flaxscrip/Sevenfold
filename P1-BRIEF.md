@@ -92,7 +92,14 @@ sevenfold side:
   SSE refreshes the surface. Mock source drives the full confirm→reveal loop standalone. Typechecks +
   browser-builds against the real types. Remaining: live verification against a running Warden daemon.
 - [ ] Decks UI over `DeckStore` + Table-state snapshot round-trip from the app
-- [ ] Hearth ↔ Ledger switch with automated token-invariance check (G1 asserted in both themes)
+- [x] Hearth ↔ Ledger switch with automated token-invariance check (G1 asserted in both themes) —
+  `apps/table/src/theme-invariance.test.tsx` (vitest, `npm run test:table`). Renders each card under both
+  themes via `renderToStaticMarkup` and asserts identical semantic markup; asserts G1 (SEALED → no
+  border/tier, face obsidian) in both; asserts accessibility (sensitivity carries a text label, not
+  colour alone); and parses `tokens.css` to enforce the contract — semantic tokens (`sens-*`/`ver-*`)
+  live in `:root` (a theme can't remap them), both themes define the exact same surface-token set
+  (nothing hidden), and the seal has a glyph in every theme. Mutation-tested (a theme remapping a
+  semantic token fails the suite).
 - [ ] Divination draft card → forge → scroll card → burn, driven from the UI
 
 joint (the actual exit):
