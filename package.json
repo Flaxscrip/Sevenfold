@@ -1,0 +1,23 @@
+{
+  "name": "sevenfold",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sevenfold — a card-game interface over Hearthold: every vault artefact/VC renders as a Card whose frame is its real metadata.",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/cardstock"
+  ],
+  "scripts": {
+    "build": "tsc --build",
+    "clean": "tsc --build --clean",
+    "e2e:veracity": "npm run build && node --experimental-strip-types scripts/e2e-veracity.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "typescript": "^5.9.3"
+  }
+}

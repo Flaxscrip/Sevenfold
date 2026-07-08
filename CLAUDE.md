@@ -1,0 +1,149 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Repo status
+
+Scaffolded: an npm workspace with one package, `packages/cardstock` (`@sevenfold/cardstock`), depending
+on `@hearthold/core` via a local `file:` link (see Package linking below). `veracityOf()` +
+`displayVeracity()` are implemented and pass all P0 test vectors (V1–V11) via `npm run e2e:veracity`.
+Deck, TableState, and the event bus are scaffolded as types only — no I/O implementation yet (see P0
+build scope). **Read `P0-BRIEF.md` first** — it is the authoritative source for what to build and in
+what order; treat this file as an index into it, not a replacement.
+
+### Commands
+
+```bash
+npm install          # resolves @hearthold/core via the file: link — needs ~/hearthold built first
+npm run build         # tsc --build across the workspace (project references)
+npm run clean         # tsc --build --clean
+npm run e2e:veracity  # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
+```
+
+If `@hearthold/core` types don't resolve, it's almost always because `~/hearthold` hasn't been rebuilt
+since a source change — run `npm run build` in `~/hearthold` first, then retry here.
+
+## What Sevenfold is
+
+A card-game interface over **Hearthold** (`~/hearthold`, a sibling Archon-based project): every vault
+artefact/VC renders as a Card whose frame is its real metadata (sensitivity color, derived veracity
+border, City Key axes, seal state). Composable subsystems (Progression/Lattice, Scripting/Grimoire,
+Theming, Storyteller) sit on a kernel called **Cardstock**. Privacy law: layers call downward only,
+every call crosses `decideRelease()`.
+
+## Repo boundary (binding)
+
+Sevenfold and Hearthold are split repos on purpose — the boundary IS the architecture's L1/L2
+boundary:
+
+| Where | What |
+|---|---|
+| **hearthold** (`~/hearthold`) | Ruleset primitives — **done** (`packages/core/src/ruleset.ts`, proven by `npm run e2e:ruleset`; commit `2110bd0`) + publishes `@hearthold/core` and `@hearthold/control-types` |
+| **sevenfold** (this repo) | `@sevenfold/cardstock`: `veracityOf()`/`displayVeracity()`, Deck, TableState, event bus; later CantripTalk (P3), themes, Storyteller, Warband |
+
+Sevenfold consumes Hearthold **only** through its `@hearthold/*` package interface (never by reaching
+into `~/hearthold/packages/*/src` directly) — that's what makes "layers call downward only" enforced by
+tooling rather than convention, and gives third-party Composition authors the same interface we use.
+**Package linking, decided 2026-07-08:** `packages/cardstock/package.json` depends on
+`"@hearthold/core": "file:/Users/flaxscrip/hearthold/packages/core"` — an absolute path, deliberately,
+since it's already machine-local-only (an npm workspace's hoisted `file:` link isn't portable either
+way, and an absolute path is honester about that than a relative one that could silently break if
+either repo moves). `package-lock.json` bakes in this path too — **do not `npm ci` this repo on another
+machine or in CI** until the registry/submodule decision is revisited. Two follow-on threads live
+hearthold-side and are *not* Sevenfold's work: (1) KB assurance-policy → Ruleset convergence, (2)
+cantrip-as-Warden-authorization-subject (this closes guardrail G4 below).
+
+## Design canon (read before implementing anything)
+
+Lives in the sibling design-docs project at `~/Documents/Projects/personal/game-of-life/` (the brief
+says `../game-of-life/`, which assumes this repo sits at `.../personal/sevenfold/` — it currently
+doesn't, so use the absolute path):
+
+- `Sevenfold-Concept.md` (v0.2)
+- `Sevenfold-Architecture.md` (v0.2) — includes the full 8-point decision record in §7
+- `Keeper-Schema-Mapping.md` — field-by-field card↔schema mapping, incl. the `veracityOf()` rules table
+
+## Binding decisions (full rationale in Sevenfold-Architecture.md §7)
+
+1. Scripting = **CantripTalk**, in-house HyperTalk-like DSL (Ohm-js/Chevrotain grammar → fuel-limited
+   tree-walking interpreter). No `eval`, no ambient I/O — the interpreter *is* the security boundary.
+2. Table state = structured docs in an **encrypted Archon Vault** (L0), not the Warden's artefact
+   vault. MEDIUM sensitivity default.
+3. Story mentions: author-asserted until the mentioned DID returns a relationship credential
+   (acknowledged). Never gated, never fabricated.
+4. Access control = **Rulesets**: TRQP-evaluated, Sovereign-signed via `keymaster.addProof`, versioned
+   append-only chains — one chained document per actor (decision #7).
+5. Presence is out of scope for Sevenfold (calendar-only scheduling lives in Warband).
+6. CantripTalk v1 grammar: handlers + conditionals + proposal/send verbs only — **no user-defined
+   functions**.
+7. Signet renders a composite "law of the house" view over each actor's ruleset chain.
+8. Table-state writes are **session-end snapshots** plus an explicit save gesture (behavioral-data
+   minimization) — never log intermediate gestures.
+
+Everything in P0 is deliberately **axes-free**: the City Key axes pact with PrivacyMage isn't settled,
+so no code should write an `axes` claim into a Mark or classification yet, and the Lattice (P2) is
+blocked on it. The axes pact is elevated to the highest-stakes PVM decision (Hearthold review): a 6-bit
+vertex is a compact profile, so axes/City Keys must be forged **locally only**, disclosed **per-vertex
+through `decideRelease()`**, and never presented as a standing 6-D profile.
+
+## Review guardrails (binding — from `hearthold/docs/sevenfold-review.md`, folded into the brief)
+
+- **G1 · Obsidian shows only the seal.** A SEALED card must suppress its veracity border, royal marker,
+  *and* axes pips — rendering any of them on a hidden card is itself a disclosure. Route rendering
+  through a `displayVeracity(sensitivity, veracity)` gate that returns `null` when `sensitivity ===
+  SEALED`; never call `veracityOf()` directly from a renderer. (Test vectors V10–V11 in the brief.)
+- **G2 · The Table vault holds refs, never faces.** `TableState.placements[].ref` must be ids/commitments
+  only — no payload-bearing field may ever be added to that type.
+- **G3 · Shared Tables use opaque refs.** On a shared Table, refs are salted commitments (leafDigest
+  pattern); the ref→id mapping stays local to the owner. The MEDIUM ceiling is Warden-enforced, not
+  just deck policy.
+- **G4 · Cantrip ceilings are Warden-enforced at egress** (P3, hearthold-side once thread #2 lands).
+  Cardstock's job now: tag cantrip-originated requests with the actor id so the Warden can check them
+  against that cantrip's active Ruleset.
+- **G5 · No ZK vocabulary.** Hearthold does salted-Merkle selective disclosure + elision, not ZK. Don't
+  let SovereignLife's "ZK range proof / PVM cloaking" language leak into Sevenfold docs or UI copy.
+
+## P0 build scope (this repo)
+
+**Workspace tool, decided 2026-07-08: plain npm workspaces**, not pnpm — matches `~/hearthold`'s actual
+tooling exactly (same `package.json` shape, `tsc --build` project references, `npm run e2e:*` script
+style), rather than the brief's "pnpm" mentions, which don't reflect what hearthold itself uses. Root
+`tsconfig.base.json` mirrors `~/hearthold/tsconfig.base.json` verbatim; `packages/cardstock` is a
+pure/transport-free library like Hearthold's `core`, same per-package `tsconfig.json` pattern. Full
+specs, types, and test-vector tables for each item are in `P0-BRIEF.md`; do not re-derive them from
+scratch. Status of each P0 item, this repo:
+
+1. `veracityOf()` + `displayVeracity()` — **implemented**, `packages/cardstock/src/veracity.ts`. Pure,
+   sensitivity-blind `veracityOf()` computing `{ tier, royal }`; `displayVeracity(sensitivity, veracity)`
+   is the separate rendering gate required by G1, returns `null` when `sensitivity === SEALED`. All of
+   V1–V11 pass via `npm run e2e:veracity` (`scripts/e2e-veracity.ts`). Derived only — never persisted as
+   a field on `Artefact`. Note: `VeracityInput.artefact` is typed as a local `ArtefactShape` (`{ kind?,
+   metadata? }`), not an import of Warden's `Artefact` — `Artefact` lives in `@hearthold/warden`, an app
+   package outside Sevenfold's published-package boundary; the derivation rules don't read it anyway.
+2. `Deck` — **type only**, `packages/cardstock/src/deck.ts`. The `decks.json` file-backed store +
+   round-trip test (mirroring Hearthold's `VaultStore` pattern) is not yet built.
+3. `TableState` — **type only**, `packages/cardstock/src/table-state.ts`. Writing/reading a snapshot to
+   an Archon Vault item via `add_vault_item` is not yet built.
+4. Kernel event bus — **type-only spec**, `packages/cardstock/src/events.ts` (`CARDSTOCK_EVENT_NAMES`,
+   `CardstockEventMap`). Per the brief, P0 stays spec-only here — no runtime bus implementation. The
+   payload shapes are a first draft, not binding — only the nine event names are.
+
+Ruleset chain primitives (`Ruleset` type, `signRuleset`, `verifyRulesetChain`, `activeRuleset`) are
+**already built and done hearthold-side** (`~/hearthold/packages/core/src/ruleset.ts`) — Cardstock
+*consumes* this shape (see the brief's §3 for the exact interface), it does not reimplement it.
+
+## Conventions to follow
+
+- Code over docs. Keep `cardstock` pure/transport-free, mirroring Hearthold's `core` package.
+- JSON-Schema draft-07 for any schema work, `title` = credential type, required `type` claim (mirror
+  `~/hearthold/packages/core/src/schema.ts`).
+- Schema idempotency via `ensureSchema()` — the two Sevenfold schemas already exist on-node (see
+  DIDs/wallet aliases in `P0-BRIEF.md`); register them so the Warden re-resolves instead of
+  re-creating.
+- Tests as e2e siblings to Hearthold's, e.g. an `e2e:veracity` script can reuse `e2e:submission`
+  fixtures from `~/hearthold`.
+- **Node port topology (corrected 2026-07-08 — pin explicitly, don't assume):** Drawbridge (public
+  proxy) **4222** — use as `nodeUrl`. Gatekeeper (DID resolution) **4224**. Gatekeeper's own internal
+  Keymaster **4226** — **never sign with this one**, it is not the Sovereign's wallet. The Sovereign's
+  own wallet Keymaster **4228** — this is what `signRuleset`/`addProof`/`ensureSchema` calls should
+  authenticate against. Herald **4231**.
