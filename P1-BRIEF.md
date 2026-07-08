@@ -65,20 +65,26 @@ Axes / City Key / Lattice (pact still pending — everything stays axes-free) ·
 
 ## Exit checklist
 
-hearthold side:
-- [ ] Face hydration endpoint + ladder e2e (PUBLIC→SEALED matrix, refusal-renders-as-obsidian)
-- [ ] Quarantine queue + confirm/adjust control API
-- [ ] Warden-issued `SevenfoldMark` path (claim-verify-issue) using the P0 schema DID
-- [ ] Scroll burn: second presentation of a single-use `txn` refused (e2e)
+hearthold side (all done, tested live, pushed — commits `82f1745` #1, `53f2fed` #2–4):
+- [x] Face hydration endpoint + ladder e2e — `POST /api/card/face`, `CardFace` types published in
+  `@hearthold/control-types`; new `DisclosureMode.LOCAL_RENDER` (raw face to the Sovereign's own screen
+  ≠ FULL/issued). Ladder proven PUBLIC/LOW@STANDING → SEALED@MULTIFACTOR; refusal = obsidian; transient
+  unseal, never cached (G2). `e2e:face-hydration`.
+- [x] Quarantine queue + confirm/adjust control API — `GET /api/triage` + `POST /api/triage/confirm`;
+  born-obsidian surface, human gesture permits relaxing below threshold; `triage-confirmed` SSE. `e2e:triage`.
+- [x] Warden-issued `SevenfoldMark` path — `POST /api/marks/claimable` + `/api/marks/claim`; Warden
+  **re-counts** (never trusts a client count), issues axes-free, below-threshold refused; `mark-issued`
+  SSE. `e2e:mark`.
+- [x] Scroll burn: single-use `txn` enforced verifier-side — first presentation verifies, second refused. `e2e:scroll-burn`.
 
 sevenfold side:
 - [~] `apps/table` scaffolded (Vite/React, `@sevenfold/table`); renders a vault snapshot as cards, faces
-  gated through a `FaceClient`, no local face cache. **PUBLIC-only** for now — `getCardFace` is stubbed
-  to refuse (→ obsidian) until the Hearthold endpoint lands, then it's a mechanical swap (types are
-  mirrored in `apps/table/src/warden.ts`, marked PENDING SEAM). Runs standalone on a mock vault
-  (`npm run dev:table`); browser bundle proven free of `node:*`/`@didcid`. Event bus **runtime**
-  (`createBus`) shipped in cardstock. Remaining before this is fully checked: wire the live hydration
-  API + drive it from a running Warden.
+  hydrated through the **real** `POST /api/card/face` using the published `@hearthold/control-types`
+  `CardFace` contract (granted / refused→obsidian / error→obsidian), no local face cache. Session claims
+  tier STANDING → PUBLIC/LOW faces render, MEDIUM+ obsidian (Signet step-up raises the tier later).
+  Runs standalone on a mock vault (`npm run dev:table`); typechecks + browser-builds against the real
+  types, bundle proven free of `node:*`/`@didcid`. Event bus **runtime** (`createBus`) shipped. Remaining
+  before fully checked: verify live against a running Warden control daemon (`:4310`).
 - [ ] Triage flow: obsidian → reveal → sealed, batch confirm, `card:reveal` events firing on the implemented bus
 - [ ] Decks UI over `DeckStore` + Table-state snapshot round-trip from the app
 - [ ] Hearth ↔ Ledger switch with automated token-invariance check (G1 asserted in both themes)

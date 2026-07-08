@@ -5,11 +5,15 @@
  * never `veracityOf()` directly. A SEALED card (`display === null`) suppresses its veracity border,
  * royal marker, and any axes pips — it shows seal state and nothing else. Axes pips are omitted
  * entirely in P1 (axes-free until the PrivacyMage pact).
+ *
+ * A face has three states, all handled as obsidian-or-content: granted (render), refused
+ * (`granted:false` → obsidian, the Warden declined for this tier), or absent (not loaded / errored →
+ * obsidian). The face is never cached here — it lives only in React state for the current render.
  */
 import { displayVeracity, veracityOf, type Sensitivity } from '@sevenfold/cardstock/veracity';
 import type { VaultItem } from '@hearthold/control-types';
 
-import { isFaceGranted, type CardFaceResponse } from './warden';
+import type { CardFace } from './warden';
 
 const SENS_CLASS: Record<string, string> = {
   PUBLIC: 's-public',
@@ -27,7 +31,29 @@ function ObsidianFace({ label }: { label: string }): React.JSX.Element {
   );
 }
 
-export function Card({ item, face }: { item: VaultItem; face?: CardFaceResponse }): React.JSX.Element {
+function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JSX.Element {
+  // Faces arrive base64. Images render as a data URI; anything else decodes to text for display.
+  if (face.mimeType.startsWith('image/')) {
+    return (
+      <div className="face">
+        <img className="face-img" alt="card face" src={`data:${face.mimeType};base64,${face.face}`} />
+      </div>
+    );
+  }
+  let text: string;
+  try {
+    text = atob(face.face);
+  } catch {
+    text = '(unreadable face)';
+  }
+  return (
+    <div className="face">
+      <div className="face-content">{text}</div>
+    </div>
+  );
+}
+
+export function Card({ item, face }: { item: VaultItem; face?: CardFace }): React.JSX.Element {
   // Scaffold: no evidence-group / tag signals in `VaultItem` yet, so veracity computes to `common`.
   // Richer inputs (classification tags, cross-witness counts) arrive with the enrichment path.
   const veracity = veracityOf({});
@@ -40,8 +66,6 @@ export function Card({ item, face }: { item: VaultItem; face?: CardFaceResponse 
   const frameClass = SENS_CLASS[item.sensitivityName] ?? 's-sealed';
   const verClass = sealed ? '' : `v-${display.tier}`;
 
-  const granted = face !== undefined && isFaceGranted(face);
-
   return (
     <div className={`card ${verClass}`.trim()}>
       <div className={`frame ${frameClass}`}>
@@ -51,13 +75,11 @@ export function Card({ item, face }: { item: VaultItem; face?: CardFaceResponse 
         </div>
 
         {sealed ? (
-          <ObsidianFace label="Sealed — hidden until the ladder clears" />
-        ) : granted ? (
-          <div className="face">
-            <div className="face-content">{face.face}</div>
-          </div>
+          <ObsidianFace label="Sealed — hidden until the ladder clears (MULTIFACTOR)" />
+        ) : face?.granted ? (
+          <GrantedFace face={face} />
         ) : (
-          <ObsidianFace label={face && !isFaceGranted(face) && face.ok ? face.reason : 'Face not shown'} />
+          <ObsidianFace label={face && !face.granted ? face.reason : 'Face not shown'} />
         )}
 
         <div className="foot">

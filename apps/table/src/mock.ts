@@ -1,15 +1,18 @@
 /**
  * Standalone fixture source — lets `npm run dev:table` render a populated Table with no live Warden.
- * Honors the P1 "PUBLIC-only faces" state: only PUBLIC artefacts hydrate a face; everything else is
- * refused (→ obsidian), the same as the live path will behave until the hydration ladder is wired.
+ * Mirrors the real endpoint's ladder: a request at tier T clears an artefact iff `sensitivity <= T`
+ * (STANDING=1 clears PUBLIC/LOW, CHALLENGE=2 MEDIUM, HUMAN=3 HIGH, MULTIFACTOR=4 SEALED). Faces are
+ * base64, exactly as `CardFace` specifies. Everything above the tier comes back refused (→ obsidian).
  */
 import type { WardenSnapshot } from '@hearthold/control-types';
-import type { CardFaceResponse, DataSource } from './warden';
 
-/** Faces exist for PUBLIC artefacts only (see module note). */
-const PUBLIC_FACES: Record<string, { face: string; mimeType: string }> = {
-  'art-book-hhgg': { face: "The Hitchhiker's Guide to the Galaxy — Douglas Adams", mimeType: 'text/plain' },
-  'art-book-dune': { face: 'Dune — Frank Herbert', mimeType: 'text/plain' },
+import type { CardFace, DataSource } from './warden';
+
+const FACE_TEXT: Record<string, string> = {
+  'art-book-hhgg': "The Hitchhiker's Guide to the Galaxy — Douglas Adams",
+  'art-book-dune': 'Dune — Frank Herbert',
+  'art-loc-cafe': 'Café Trieste · 2026-07-07 12:40',
+  'art-doc-lease': 'Residential lease — 12 Cartographer Row',
 };
 
 export const mockSnapshot: WardenSnapshot = {
@@ -37,9 +40,15 @@ export const mockSource: DataSource = {
     return mockSnapshot;
   },
   faces: {
-    async getCardFace(artefactId): Promise<CardFaceResponse> {
-      const f = PUBLIC_FACES[artefactId];
-      return f ? { ok: true, face: f.face, mimeType: f.mimeType } : { ok: true, granted: false, reason: 'above local-render ceiling (PUBLIC-only in P1)' };
+    async getCardFace(artefactId, tier): Promise<CardFace> {
+      const item = mockSnapshot.vault.find((v) => v.id === artefactId);
+      if (!item) throw new Error(`unknown artefact ${artefactId}`); // ApiError analog → obsidian
+      const common = { artefactId, sensitivity: item.sensitivity, sensitivityName: item.sensitivityName };
+      if (item.sensitivity <= (tier ?? 1)) {
+        const text = FACE_TEXT[artefactId] ?? `${item.kind} · ${item.observedAt.slice(0, 10)}`;
+        return { ...common, granted: true, face: btoa(text), mimeType: 'text/plain' };
+      }
+      return { ...common, granted: false, reason: `above the session tier (${item.sensitivityName})` };
     },
   },
 };

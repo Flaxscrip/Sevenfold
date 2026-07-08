@@ -11,7 +11,7 @@ import type { WardenSnapshot } from '@hearthold/control-types';
 import { createBus } from '@sevenfold/cardstock/bus';
 
 import { Card } from './cards';
-import { liveSource, type CardFaceResponse, type DataSource } from './warden';
+import { liveSource, type CardFace, type DataSource } from './warden';
 import { mockSource } from './mock';
 
 type Theme = 'hearth' | 'ledger';
@@ -19,10 +19,14 @@ type Theme = 'hearth' | 'ledger';
 const source: DataSource = (import.meta.env.VITE_DATASOURCE as string | undefined) === 'live' ? liveSource : mockSource;
 const IS_LIVE = source === liveSource;
 
+// The AuthzTier the Table's session claims: STANDING on the home plane (decision #2) — clears
+// PUBLIC/LOW faces, obsidian above. A live Signet step-up (production wiring) would raise this.
+const SESSION_TIER = 1;
+
 export function App(): React.JSX.Element {
   const bus = useMemo(() => createBus(), []);
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
-  const [faces, setFaces] = useState<Record<string, CardFaceResponse>>({});
+  const [faces, setFaces] = useState<Record<string, CardFace>>({});
   const [theme, setTheme] = useState<Theme>('hearth');
   const [error, setError] = useState<string | null>(null);
 
@@ -37,11 +41,19 @@ export function App(): React.JSX.Element {
         const snap = await source.snapshot();
         if (!live) return;
         setSnapshot(snap);
-        // Request every face; the Warden decides what hydrates. Refusals come back as obsidian.
-        const entries = await Promise.all(
-          snap.vault.map(async (item) => [item.id, await source.faces.getCardFace(item.id)] as const),
+        // Request every face at the session tier; the Warden decides what hydrates. A refusal comes
+        // back as a `granted:false` CardFace (obsidian); a real failure throws → we drop that entry,
+        // and the Card renders obsidian for the absent face rather than the whole spread failing.
+        const settled = await Promise.all(
+          snap.vault.map(async (item) => {
+            try {
+              return [item.id, await source.faces.getCardFace(item.id, SESSION_TIER)] as const;
+            } catch {
+              return null;
+            }
+          }),
         );
-        if (live) setFaces(Object.fromEntries(entries));
+        if (live) setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
       } catch (e) {
         if (live) setError(e instanceof Error ? e.message : String(e));
       }

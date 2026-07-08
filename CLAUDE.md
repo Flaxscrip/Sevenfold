@@ -10,10 +10,13 @@ An npm workspace with a kernel library and a UI app:
   `createTableVault`/`saveTableState`/`loadTableState` (proven live via `npm run e2e:table-state`);
   and the kernel **event bus runtime** `createBus()` (P1 — implemented, was type-only in P0).
 - **`apps/table`** (`@sevenfold/table`) — the Table (P1, in progress). Vite/React, mirrors hearthold's
-  warden-console stack. Renders a vault snapshot (`WardenSnapshot.vault`) as cards, faces gated through
-  a `FaceClient`. Runs standalone on a mock vault by default; `VITE_DATASOURCE=live` drives a real
-  Warden. Currently **PUBLIC-only faces** — `getCardFace` is pending Hearthold-side, so non-PUBLIC
-  cards render obsidian.
+  warden-console stack. Renders a vault snapshot (`WardenSnapshot.vault`) as cards, faces hydrated
+  through the real **`POST /api/card/face`** endpoint using the published `@hearthold/control-types`
+  `CardFace` contract (three outcomes: granted / refused→obsidian / error→obsidian). The Table's
+  session claims **tier STANDING** (decision #2, home-plane), so PUBLIC/LOW faces render and MEDIUM+
+  are obsidian until a Signet step-up raises the tier (production wiring). Runs standalone on a mock
+  vault by default (`npm run dev:table`); `VITE_DATASOURCE=live` drives a running Warden control daemon
+  (`:4310`). Face bytes are base64, held in React state for render only — never cached (G2).
 
 Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
 `P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.
