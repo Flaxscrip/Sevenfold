@@ -8,20 +8,29 @@ Scaffolded: an npm workspace with one package, `packages/cardstock` (`@sevenfold
 on `@hearthold/core` via a local `file:` link (see Package linking below). `veracityOf()` +
 `displayVeracity()` are implemented and pass all P0 test vectors (V1–V11) via `npm run e2e:veracity`.
 `DeckStore` (the `decks.json` file-backed store) is implemented and round-trip tested via
-`npm run e2e:deck`. TableState and the event bus are still scaffolded as types only — no I/O
-implementation yet (see P0 build scope). **Read `P0-BRIEF.md` first** — it is the authoritative source
-for what to build and in what order; treat this file as an index into it, not a replacement.
+`npm run e2e:deck`. `createTableVault`/`saveTableState`/`loadTableState` are implemented and proven
+live against the Archon node via `npm run e2e:table-state` (multi-identity vault-member round-trip).
+The kernel event bus is still scaffolded as types only — no runtime implementation yet (see P0 build
+scope). **Read `P0-BRIEF.md` first** — it is the authoritative source for what to build and in what
+order; treat this file as an index into it, not a replacement.
 
 ### Commands
 
 ```bash
-npm install       # resolves @hearthold/core via the file: link — needs ~/hearthold built first
-npm run build     # tsc --build across the workspace (project references)
-npm run clean     # tsc --build --clean
-npm run e2e       # everything below, in sequence
-npm run e2e:veracity  # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
-npm run e2e:deck      # decks.json round-trip against a temp dir — pure filesystem, no node needed
+npm install           # resolves @hearthold/core via the file: link — needs ~/hearthold built first
+npm run build         # tsc --build across the workspace (project references)
+npm run clean         # tsc --build --clean
+npm run e2e           # pure tests only, in sequence (veracity + deck) — no node needed
+npm run e2e:veracity     # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
+npm run e2e:deck         # decks.json round-trip against a temp dir — pure filesystem, no node needed
+npm run e2e:table-state  # TableState round-trip through a real Archon Vault — needs the Archon node
 ```
+
+`e2e:table-state` is **live**: it opens two Keymaster identities against the Archon node (default
+`http://flaxlap.local:4222`), creates a real vault, and adds one identity as a member of the other's
+vault — kept out of the `e2e` aggregate for the same reason hearthold keeps `e2e:ruleset` out of its
+own `npm run e2e`. It uses an isolated `HEARTHOLD_DATA_ROOT` temp dir per run, so it never touches a
+real agent's wallet under `~/.hearthold`.
 
 If `@hearthold/core` types don't resolve, it's almost always because `~/hearthold` hasn't been rebuilt
 since a source change — run `npm run build` in `~/hearthold` first, then retry here.
@@ -127,8 +136,18 @@ scratch. Status of each P0 item, this repo:
    pattern as Hearthold's `VaultStore` (`decks.json` in the client's data folder), except `put()`
    upserts by `name` rather than appending — Decks are user-curated/named, not an append-only log like
    artefacts. Round-trip tested via `npm run e2e:deck` (`scripts/e2e-deck.ts`).
-3. `TableState` — **type only**, `packages/cardstock/src/table-state.ts`. Writing/reading a snapshot to
-   an Archon Vault item via `add_vault_item` is not yet built.
+3. `TableState` — **implemented**, `packages/cardstock/src/table-state.ts`. `createTableVault` /
+   `saveTableState` / `loadTableState` wrap a `KeymasterHandle`'s `createVault`/`addVaultItem`/
+   `getVaultItem` (typed by deriving from `KeymasterHandle['keymaster']` rather than adding a direct
+   `@didcid/keymaster` dependency — stays within the "consume `@hearthold/core` only" boundary). One
+   fixed item name (`table-state.json`) per vault, overwritten each session-end save; the vault's own
+   versioning gives snapshot history for free. Proven live via `npm run e2e:table-state`
+   (`scripts/e2e-table-state.ts`): create → empty read → save → same-identity read → add a second
+   identity as a vault member → that identity reads the same snapshot → a later save overwrites rather
+   than duplicates. This is real vault I/O, not "pure" in the no-I/O sense — same as hearthold's own
+   `core/ruleset.ts` (`signRuleset` calls `keymaster.addProof`), "pure/transport-free" in this codebase
+   means no *ambient* or self-invented I/O, not zero I/O: every call takes an explicit
+   `KeymasterHandle` and does nothing the caller didn't ask for.
 4. Kernel event bus — **type-only spec**, `packages/cardstock/src/events.ts` (`CARDSTOCK_EVENT_NAMES`,
    `CardstockEventMap`). Per the brief, P0 stays spec-only here — no runtime bus implementation. The
    payload shapes are a first draft, not binding — only the nine event names are.

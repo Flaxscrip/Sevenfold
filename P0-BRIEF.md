@@ -175,4 +175,4 @@ sevenfold side:
 - [x] Repo scaffolded (`packages/cardstock`; **decided 2026-07-08: npm workspaces**, not pnpm — matches hearthold's actual tooling; TS config mirrors hearthold's)
 - [x] `veracityOf()` passing V1–V9 + `displayVeracity()` passing V10–V11 (G1) — `npm run e2e:veracity`
 - [x] `decks.json` store + round-trip test — `DeckStore` (upsert-by-name), `npm run e2e:deck`
-- [ ] TableState snapshot to an Archon Vault, read back on "another device" (second handle); type admits refs only (G2), shared-ref commitments specified (G3)
+- [x] TableState snapshot to an Archon Vault, read back on "another device" (second handle); type admits refs only (G2), shared-ref commitments specified (G3) — `createTableVault`/`saveTableState`/`loadTableState`, proven live against the node via `npm run e2e:table-state` (creates the vault, saves from one identity, adds a second identity as a vault member, reads the same snapshot back through it)
