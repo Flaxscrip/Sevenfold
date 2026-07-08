@@ -1,0 +1,78 @@
+/* Layout + card treatments. Card shapes track the mockup; colors all resolve to tokens.css vars. */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--table-bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  min-height: 100vh;
+}
+
+.app { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
+
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+h1 { font-family: var(--font-display); font-size: 22px; letter-spacing: 0.06em; font-weight: 600; margin: 0; }
+h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--ink-dim); font-weight: 400; }
+
+.theme-toggle button {
+  background: none; border: 1px solid var(--ink-dim); color: var(--ink);
+  padding: 6px 14px; border-radius: 20px; cursor: pointer; font-family: var(--font-body); margin-left: 8px;
+}
+.theme-toggle button.active { border-color: var(--accent); color: var(--accent); }
+
+.error { color: #d9534f; font-size: 13px; }
+.empty { color: var(--ink-dim); }
+
+/* ── The spread ───────────────────────────────────────────────────────────── */
+.spread { display: flex; flex-wrap: wrap; gap: 18px; }
+
+.card {
+  width: 190px; border-radius: var(--card-radius); position: relative;
+  background: var(--card-bg); border: 2px solid transparent;
+}
+.card.v-common { border: 2px solid var(--ver-common); }
+.card.v-uncommon { border: 2px solid var(--ver-uncommon); }
+.card.v-rare { border: 2px solid var(--ver-rare); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 10px rgba(192, 200, 216, 0.35); }
+.card.v-mythic { border: 2px solid transparent; }
+.card.v-mythic::before {
+  content: ''; position: absolute; inset: -3px; z-index: -1; border-radius: var(--card-radius);
+  background: var(--ver-mythic); background-size: 300% 300%;
+}
+
+.frame { border-radius: calc(var(--card-radius) - 5px); padding: 9px 10px 10px; height: 100%; }
+.s-public { border-top: 4px solid var(--sens-public); background: linear-gradient(180deg, color-mix(in srgb, var(--sens-public) 22%, var(--card-bg)), var(--card-bg) 40%); }
+.s-low { border-top: 4px solid var(--sens-low); background: linear-gradient(180deg, color-mix(in srgb, var(--sens-low) 18%, var(--card-bg)), var(--card-bg) 40%); }
+.s-medium { border-top: 4px solid var(--sens-medium); background: linear-gradient(180deg, color-mix(in srgb, var(--sens-medium) 18%, var(--card-bg)), var(--card-bg) 40%); }
+.s-high { border-top: 4px solid var(--sens-high); background: linear-gradient(180deg, color-mix(in srgb, var(--sens-high) 18%, var(--card-bg)), var(--card-bg) 40%); }
+.s-sealed { border-top: 4px solid #000; background: var(--sens-sealed); color: #5a5468; }
+
+.type-line { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 7px; }
+
+.face { background: var(--card-face-bg); border-radius: 6px; height: 96px; display: flex; align-items: center; justify-content: center; padding: 8px; }
+.face-content { font-size: 12px; text-align: center; color: var(--ink); }
+.face.obsidian { background: var(--sens-sealed); }
+.obsidian-mark { color: #4a4458; font-size: 22px; }
+
+.foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.badge { font-size: 9px; padding: 2px 7px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
+.b-common { background: var(--ver-common); color: #111; }
+.b-uncommon { background: var(--ver-uncommon); color: #111; }
+.b-rare { background: var(--ver-rare); color: #111; }
+.b-mythic { background: var(--ver-mythic); color: #111; }
+
+.seal { width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+.seal.ok { background: var(--accent); color: var(--card-bg); }
+.seal.ok::after { content: var(--seal-symbol); }
+
+.ribbon { margin-top: 6px; font-size: 9px; color: var(--ink-dim); letter-spacing: 0.04em; }
+
+/* ── Legend ───────────────────────────────────────────────────────────────── */
+.legend { display: flex; gap: 16px; margin-top: 28px; font-size: 11px; color: var(--ink-dim); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.dot.s-public { background: var(--sens-public); }
+.dot.s-low { background: var(--sens-low); }
+.dot.s-medium { background: var(--sens-medium); }
+.dot.s-high { background: var(--sens-high); }
+.dot.s-sealed { background: var(--sens-sealed); border: 1px solid var(--ink-dim); }

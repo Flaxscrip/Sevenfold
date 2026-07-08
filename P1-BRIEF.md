@@ -1,0 +1,95 @@
+# Sevenfold P1 — The Table MVP (first playable)
+
+**Date:** 2026-07-08 · prepared in Cowork by GenitriX · **prerequisite:** P0 complete on both sides (see `P0-BRIEF.md`, all exit criteria checked)
+**Design canon:** `../game-of-life/Sevenfold-Concept.md` (v0.2) · `Sevenfold-Architecture.md` (v0.2 + §9 review addenda) · review guardrails **G1–G5 remain binding**.
+
+**Repo paths (corrected 2026-07-08):** the hearthold **master clone is `~/hearthold`**; `~/Documents/Projects/personal/hearthold` is a **symlink** to it. Same repo, one build — `npm run build` in `~/hearthold` serves both paths; never treat them as two checkouts. Sevenfold's `file:` dependency already points at the master (`file:/Users/flaxscrip/hearthold/packages/core`).
+
+---
+
+## Goal
+
+The first playable: a Sovereign sits at the Table, sees their real vault as cards, flips obsidian at triage, builds decks, asks a question, and forges the answer into a single-use scroll.
+
+**Exit criteria (from the phased plan):** UC1 + UC2 played end-to-end on real hardware —
+1. **UC2:** shelf photos → Artifact cards revealed at triage → Library deck meter climbs → **Librarian Mark issued by the Warden** (retiring the P0 demo-issuer caveat).
+2. **UC1:** a day of location observations → "Where did I have lunch yesterday?" → **Divination draft** (citations, no seal) → forged into an **Attestation scroll** (validUntil + single-use txn) → presented once, **second presentation fails** (scrolls burn).
+
+## Scope
+
+### 1. Card-face hydration *(hearthold-side — the P1 critical path)*
+
+The new Warden release surface flagged in P0's open dependencies. Proposed contract:
+
+- A Warden control-plane endpoint (the Table runs on the home plane, so this is **local control API first**, DIDComm protocol message only when remote Witness rendering needs it later — don't build the remote path yet): `getCardFace(artefactId, ctx) → { face, mimeType } | refusal`.
+- Every call crosses `decideRelease()` with a `local-render` disclosure context; transient unseal exactly like recall does — **the face is never written to disk outside the vault** (G2 corollary), never cached by the Table app, held in memory for render only.
+- Ladder applies unreduced: SEALED faces hydrate only under MULTIFACTOR (Signet step-up); an un-cleared request returns a refusal the UI renders as obsidian.
+- e2e: hydrate PUBLIC/LOW under STANDING; MEDIUM refused at STANDING, granted at CHALLENGE; SEALED refused below MULTIFACTOR. Refusals render as obsidian, never as errors.
+
+### 2. Triage / born-obsidian reveal *(both sides)*
+
+- Warden: expose the quarantine queue (artefacts with `needsHumanConfirmation`) + a confirm/adjust endpoint (accept the Scribe's proposed sensitivity, or override; override *down* past `HUMAN_CONFIRM_BELOW` already requires confirmation by the security model).
+- Table: quarantined cards render fully obsidian per **G1** (no border, no pips, dashed seal); confirming flips the card — the reveal animation is the booster-pack moment. Batch-confirm supported.
+- Kernel event `card:reveal` fires on confirm (this is the Lattice's future feed — P2).
+
+### 3. The Table app *(sevenfold-side — decision needed, lean below)*
+
+**Lean: `apps/table` in the sevenfold repo** — Vite/React mirroring hearthold's GUI stack, consuming the Warden control API + `@sevenfold/cardstock`. Keeps the repo boundary = L1/L2 boundary (the architecture's own rule); the hearthold Warden Console stays a vault-admin tool, not a game surface. Cardstock stays pure; all I/O lives in the app.
+
+- Render the live vault as cards: semantic tokens as CSS variables (port them from `../game-of-life/Sevenfold-Table-Mockup.html`, which is the visual spec).
+- Veracity via `displayVeracity()` **only** — never `veracityOf()` directly from a renderer (G1 enforcement point).
+- Decks: `DeckStore` wired to UI — create/rename decks as saved `EvidenceClaimSpec`s, deck meters (card count, % enriched, mythic count).
+- Table state: load/save via P0's `createTableVault`/`saveTableState`/`loadTableState` — session-end snapshot + explicit save gesture (decision #8), refs only (G2).
+- Event bus: **implement the runtime** (P0 shipped types only) — a minimal typed emitter in `cardstock`, the nine event names binding, payload shapes may be revised as they meet reality.
+
+### 4. Theming v1 — the token-contract proof *(sevenfold-side)*
+
+Two themes, **Hearth** and **Ledger**, as data (token→style maps), not forked CSS. Switching themes restyles every token and re-encodes none — the automated check: render the same vault under both themes and assert identical semantic state (same cards obsidian, same veracity tiers, same seals). Accessibility rule from the concept doc holds: every token has an icon + text form, never color alone.
+
+### 5. Divination → Forge → Burn *(both sides, reusing proven flows)*
+
+- **Divination:** recall query (`RecallService` / KB path) rendered as an unsealed draft card — dashed frame, citations listed (`RecallCitation[]`), `machine-derived` label, no seal, never leaves the house.
+- **Forge:** the draft's citations become the `EvidenceClaimSpec` for an evidence request (`e2e:prove` flow); step-up per sensitivity (Signet pops for MEDIUM+ — the ceremony exists); minted `HearthholdAttestation` renders as a scroll card showing trust class, evidence summary, `validUntil`, and the burn banner.
+- **Burn:** single-use `txn` enforcement — present the scroll to a verifier once (`e2e:prove-didcomm` pattern); a second presentation is refused. Note this is **new enforcement, not wiring**: the `HearthholdSingleUse` `txn` is currently *declared* on the attestation but not yet *refused-on-reuse* verifier-side — P1 builds that check. UI: the scroll card visibly burns out (becomes a grayed "spent scroll" in the deck's history).
+- **Keepsake (memento):** the Sovereign may explicitly *keep* a spent scroll or an evaporating Divination as a **memento** — persisted for sentiment, not value (the spent concert-ticket kept for years). A keepsake is a `machine-derived` artefact marked **non-evidentiary**: it never counts toward `veracityOf()`, never enters an evidence graph, and never upgrades to a claim. Keeping one is always an explicit gesture (never automatic), so decision #8's minimization holds by default. P1 builds the evaporate default (below); the keep-gesture is a small addition off the persist path — **not on the UC1/UC2 critical path**, so it's a P1 stretch rather than a gate.
+- **Marks go production:** Warden-issued via `ensureSchema()` + the P0 on-node `SevenfoldMark` schema DID. Trigger for P1: **explicit claim** — the Table shows "Librarian I claimable" when the Library deck crosses 25; the Sovereign clicks to claim; the Warden verifies the count and issues. (Automatic issuance deferred — a Mark should be accepted, not imposed, and this dodges surprise-issuance edge cases.)
+
+### 6. UC input paths (pragmatic for P1)
+
+- UC1 location data: witness CLI submits `location` observations (existing `WitnessSubmission` flow) — no phone app in P1.
+- UC2 books: witness CLI submits `document` observations (shelf photos); enrichment (OCR → title/author/metadata tags) is a **Warden-side job script** for P1 — the cantrip version is P3 (G4 requires Warden-enforced ceilings that cantrips now have, but the language doesn't exist yet). The job writes tags through the classifier-metadata path so `veracityOf()` sees `uncommon` naturally.
+
+## Non-goals (P1)
+
+Axes / City Key / Lattice (pact still pending — everything stays axes-free) · CantripTalk (P3) · Storyteller (P4) · shared Tables / guild features (P5 — so G3's opaque-ref path can stay spec-only) · phone/browser Witness apps (CLI is fine) · remote face hydration over DIDComm · presence.
+
+## Exit checklist
+
+hearthold side:
+- [ ] Face hydration endpoint + ladder e2e (PUBLIC→SEALED matrix, refusal-renders-as-obsidian)
+- [ ] Quarantine queue + confirm/adjust control API
+- [ ] Warden-issued `SevenfoldMark` path (claim-verify-issue) using the P0 schema DID
+- [ ] Scroll burn: second presentation of a single-use `txn` refused (e2e)
+
+sevenfold side:
+- [~] `apps/table` scaffolded (Vite/React, `@sevenfold/table`); renders a vault snapshot as cards, faces
+  gated through a `FaceClient`, no local face cache. **PUBLIC-only** for now — `getCardFace` is stubbed
+  to refuse (→ obsidian) until the Hearthold endpoint lands, then it's a mechanical swap (types are
+  mirrored in `apps/table/src/warden.ts`, marked PENDING SEAM). Runs standalone on a mock vault
+  (`npm run dev:table`); browser bundle proven free of `node:*`/`@didcid`. Event bus **runtime**
+  (`createBus`) shipped in cardstock. Remaining before this is fully checked: wire the live hydration
+  API + drive it from a running Warden.
+- [ ] Triage flow: obsidian → reveal → sealed, batch confirm, `card:reveal` events firing on the implemented bus
+- [ ] Decks UI over `DeckStore` + Table-state snapshot round-trip from the app
+- [ ] Hearth ↔ Ledger switch with automated token-invariance check (G1 asserted in both themes)
+- [ ] Divination draft card → forge → scroll card → burn, driven from the UI
+
+joint (the actual exit):
+- [ ] **UC2 live:** shelf scan → triage reveal → Library deck ≥ 25 → Librarian I claimed, Warden-issued, verifiable
+- [ ] **UC1 live:** day of locations → lunch Divination with citations → forged scroll → presented once → burns
+
+## Decisions (resolved 2026-07-08)
+
+1. **Table app home → `apps/table` in the sevenfold repo** (confirmed). New Vite/React app added to the workspaces array, consuming the Warden control API + `@sevenfold/cardstock`; keeps the repo boundary = L1/L2 boundary. Cardstock stays pure; all I/O lives in the app. Hearthold's warden-console stays a vault-admin tool, not a game surface.
+2. **Face-hydration auth → reuse the warden-console session model** for P1 (home-plane only); revisit when the Table leaves home (remote Witness rendering). **Caveat (not a choice, a fact):** the session model covers *reading* faces from the Warden control plane, but the app *also* needs the Sovereign's own `KeymasterHandle` to sign Table-vault writes (`createTableVault`/`saveTableState`) — two distinct identity needs, both must be wired.
+3. **Divination retention → ephemeral by default, with an explicit keepsake opt-in.** Draft cards evaporate at session end (only forged scrolls persist by default — decision #8's minimization: don't accumulate a log of what the Sovereign asked their own vault). The Sovereign may explicitly keep a Divination (or a spent scroll) as a **memento** per §5's keepsake rule — persisted but non-evidentiary. Evaporate is the P1 build; the keepsake gesture is a P1 stretch, off the UC critical path.

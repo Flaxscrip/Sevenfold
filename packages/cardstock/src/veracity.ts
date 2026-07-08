@@ -6,8 +6,18 @@
  * Sevenfold consumes Hearthold only through published packages. It is carried here for context but
  * is not read by the derivation rules below, which operate on the already-extracted signals.
  */
-import type { EvidenceGroup, WitnessKind } from '@hearthold/core';
-import { Sensitivity } from '@hearthold/core';
+import type { EvidenceGroup, Sensitivity, WitnessKind } from '@hearthold/core';
+
+// Re-exported (type-only, erased) so browser consumers get `Sensitivity` alongside the veracity fns
+// from `@sevenfold/cardstock/veracity` — no `@hearthold/core` runtime import enters the bundle.
+export type { Sensitivity } from '@hearthold/core';
+
+/**
+ * The SEALED level (top of the ladder). Compared numerically so this module keeps only a *type*
+ * import of `@hearthold/core` — no runtime import — and therefore bundles cleanly into a browser
+ * (the Table). `Sensitivity.SEALED` is canonically 4; a `Sensitivity` value narrows to this literal.
+ */
+const SEALED_LEVEL: Sensitivity = 4;
 
 export type Veracity = 'common' | 'uncommon' | 'rare' | 'mythic';
 
@@ -56,6 +66,6 @@ export function veracityOf(input: VeracityInput = {}): VeracityResult {
  * `veracityOf()` directly.
  */
 export function displayVeracity(sensitivity: Sensitivity, veracity: VeracityResult): VeracityResult | null {
-  if (sensitivity === Sensitivity.SEALED) return null;
+  if (sensitivity === SEALED_LEVEL) return null;
   return veracity;
 }

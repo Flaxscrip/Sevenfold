@@ -1,0 +1,46 @@
+/*
+ * Semantic token contract — ported from ../game-of-life/Sevenfold-Table-Mockup.html (the visual spec).
+ * Theme-invariant hues (sensitivity, veracity) live in :root; a theme only remaps the surface vars
+ * (bg / ink / accent / radius / seal glyph). Switching theme restyles every token and re-encodes none
+ * — that is the token contract the Hearth↔Ledger check will assert.
+ */
+:root {
+  --sens-public: #e8e0cc;
+  --sens-low: #4a8f5c;
+  --sens-medium: #3d6fa8;
+  --sens-high: #7c4fa8;
+  --sens-sealed: #16121e;
+
+  --ver-common: #8a8a8a;
+  --ver-uncommon: #b08d57;
+  --ver-rare: #c0c8d8;
+  --ver-mythic: linear-gradient(135deg, #ffd700, #ff8c00, #ffd700, #fff2a8, #ffd700);
+}
+
+body.theme-hearth {
+  --table-bg: radial-gradient(ellipse at 50% 30%, #2b2036 0%, #171021 60%, #0d0912 100%);
+  --card-bg: #1e1826;
+  --card-face-bg: #262033;
+  --ink: #e8dfc8;
+  --ink-dim: #9c8fb0;
+  --accent: #d4a017;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-body: Georgia, serif;
+  --card-radius: 14px;
+  --seal-symbol: '\2756'; /* ❖ */
+  --deck-edge: #3a2f4a;
+}
+
+body.theme-ledger {
+  --table-bg: linear-gradient(180deg, #f4f5f7 0%, #e6e9ee 100%);
+  --card-bg: #ffffff;
+  --card-face-bg: #f7f8fa;
+  --ink: #1c2430;
+  --ink-dim: #6a7482;
+  --accent: #2563eb;
+  --font-display: 'Helvetica Neue', Arial, sans-serif;
+  --font-body: 'Helvetica Neue', Arial, sans-serif;
+  --card-radius: 8px;
+  --seal-symbol: '\2713'; /* ✓ */
+  --deck-edge: #d4d9e0;
+}

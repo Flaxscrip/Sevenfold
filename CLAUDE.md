@@ -4,22 +4,40 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repo status
 
-Scaffolded: an npm workspace with one package, `packages/cardstock` (`@sevenfold/cardstock`), depending
-on `@hearthold/core` via a local `file:` link (see Package linking below). `veracityOf()` +
-`displayVeracity()` are implemented and pass all P0 test vectors (V1–V11) via `npm run e2e:veracity`.
-`DeckStore` (the `decks.json` file-backed store) is implemented and round-trip tested via
-`npm run e2e:deck`. `createTableVault`/`saveTableState`/`loadTableState` are implemented and proven
-live against the Archon node via `npm run e2e:table-state` (multi-identity vault-member round-trip).
-The kernel event bus is still scaffolded as types only — no runtime implementation yet (see P0 build
-scope). **Read `P0-BRIEF.md` first** — it is the authoritative source for what to build and in what
-order; treat this file as an index into it, not a replacement.
+An npm workspace with a kernel library and a UI app:
+- **`packages/cardstock`** (`@sevenfold/cardstock`) — the pure kernel. `veracityOf()`/`displayVeracity()`
+  (P0 vectors V1–V11 via `npm run e2e:veracity`); `DeckStore` (`decks.json`, `npm run e2e:deck`);
+  `createTableVault`/`saveTableState`/`loadTableState` (proven live via `npm run e2e:table-state`);
+  and the kernel **event bus runtime** `createBus()` (P1 — implemented, was type-only in P0).
+- **`apps/table`** (`@sevenfold/table`) — the Table (P1, in progress). Vite/React, mirrors hearthold's
+  warden-console stack. Renders a vault snapshot (`WardenSnapshot.vault`) as cards, faces gated through
+  a `FaceClient`. Runs standalone on a mock vault by default; `VITE_DATASOURCE=live` drives a real
+  Warden. Currently **PUBLIC-only faces** — `getCardFace` is pending Hearthold-side, so non-PUBLIC
+  cards render obsidian.
+
+Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
+`P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.
+
+### The browser/Node split in cardstock (binding — don't break it)
+
+cardstock is consumed from two worlds: Node (e2e scripts, a future backend) and the **browser**
+(`apps/table`). `deck.ts` (`node:fs`) and `table-state.ts` (Keymaster vault I/O) are **Node-only**;
+`veracity.ts`, `events.ts`, `bus.ts` are **browser-safe**. This is enforced by **subpath exports** in
+`packages/cardstock/package.json` (`sideEffects: false` + `./veracity`, `./bus`, `./deck`, …): the
+browser imports `@sevenfold/cardstock/veracity` and `/bus` only, never the `.` barrel (which pulls
+`node:fs`). `veracity.ts` keeps only a **type** import of `@hearthold/core` (SEALED compared as the
+numeric `4`) so no core runtime — and thus no `node:crypto`/`@didcid` — enters the browser bundle. If
+you add a Node-only dependency to cardstock, put it behind its own subpath; never let the browser reach
+it. Verify with `npm run build -w @sevenfold/table` (rollup fails loudly if `node:*` leaks in).
 
 ### Commands
 
 ```bash
-npm install           # resolves @hearthold/core via the file: link — needs ~/hearthold built first
-npm run build         # tsc --build across the workspace (project references)
+npm install           # resolves @hearthold/core + @hearthold/control-types file: links — build ~/hearthold first
+npm run build         # tsc --build across packages (cardstock); the app builds via vite separately
 npm run clean         # tsc --build --clean
+npm run dev:table     # build cardstock, then vite dev the Table at http://localhost:5174 (mock vault)
+npm run build:table   # build cardstock, then vite production build of the Table (also the browser-leak check)
 npm run e2e           # pure tests only, in sequence (veracity + deck) — no node needed
 npm run e2e:veracity     # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
 npm run e2e:deck         # decks.json round-trip against a temp dir — pure filesystem, no node needed
@@ -148,9 +166,10 @@ scratch. Status of each P0 item, this repo:
    `core/ruleset.ts` (`signRuleset` calls `keymaster.addProof`), "pure/transport-free" in this codebase
    means no *ambient* or self-invented I/O, not zero I/O: every call takes an explicit
    `KeymasterHandle` and does nothing the caller didn't ask for.
-4. Kernel event bus — **type-only spec**, `packages/cardstock/src/events.ts` (`CARDSTOCK_EVENT_NAMES`,
-   `CardstockEventMap`). Per the brief, P0 stays spec-only here — no runtime bus implementation. The
-   payload shapes are a first draft, not binding — only the nine event names are.
+4. Kernel event bus — names/types in `packages/cardstock/src/events.ts` (`CARDSTOCK_EVENT_NAMES`,
+   `CardstockEventMap`); the **runtime `createBus()` landed in P1** (`bus.ts`) — a pure, local-only,
+   synchronous typed emitter (no network transport). The nine event names are binding; payload shapes
+   remain a first draft, revisable as they meet reality.
 
 Ruleset chain primitives (`Ruleset` type, `signRuleset`, `verifyRulesetChain`, `activeRuleset`) are
 **already built and done hearthold-side** (`~/hearthold/packages/core/src/ruleset.ts`) — Cardstock

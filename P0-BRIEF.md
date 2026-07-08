@@ -123,7 +123,9 @@ verifyRulesetChain(chain)                        // contiguous versions · same 
 activeRuleset(chain)                             // head if active, else null — fail closed
 ```
 
-Verified live: signed chains verify; supersede works; a revoked head governs nothing; unsigned / wrong-signer / broken-link / non-contiguous / tampered-after-signing chains are all refused. The `capabilities.assurance` field is the deliberate hook for the KB-policy convergence (hearthold thread #1). Cardstock's capability manifests (P3 cantrips) must serialize to this shape.
+Verified live: signed chains verify; supersede works; a revoked head governs nothing; unsigned / wrong-signer / broken-link / non-contiguous / tampered-after-signing chains are all refused. The `capabilities.assurance` field is the deliberate hook for the KB-policy convergence (hearthold thread #1 — since landed).
+
+**Governance addendum (2026-07-08, commit `1705034`):** rulesets are now **Signet-governed**. A `RulesetSigner` seam (with `selfSigner` fallback) lets the Warden request signatures over a direct DIDComm governance channel (`ruleset-sign-request`/`-response`); the Signet signs behind a fresh proof-of-human gate; readers pin the governor via `expectedSigner`, so a self-signed downgrade from a compromised Warden is rejected (fails closed to factor2). **Consequence for the Grimoire (P3): installing a cantrip = a Signet-governed capability grant through this same mechanism** — `makeDidcommRulesetSigner`, the purple "sign the law" card, the whole ceremony already exists. Cardstock should not build any separate grant flow.
 
 ### 4. Table-state document format (for the Archon Vault) *(sevenfold)*
 
@@ -166,9 +168,10 @@ Done (Cowork):
 
 hearthold side:
 - [x] Ruleset sign/verify chain e2e (`core/ruleset.ts`, `e2e:ruleset`)
-- [ ] KB assurance-policy → Ruleset convergence (thread #1, hearthold's lean: do first)
-- [ ] Cantrip as Warden authorization subject — ceiling enforced at egress (thread #2, closes G4)
-- [ ] `@hearthold/core` + `@hearthold/control-types` consumable from outside the monorepo (publish or workspace/submodule; `@didcid/*` transitive) — **decided 2026-07-08: local `npm link`/`file:` dependency for now**, not reproducible for CI/other machines yet; registry vs. submodule choice deferred to when that starts to matter
+- [x] KB assurance-policy → Ruleset convergence (thread #1) — `RulesetAssurancePolicy`, `e2e:kb-policy` green
+- [x] Cantrip as Warden authorization subject — ceiling enforced at egress (thread #2, closes G4) — `e2e:cantrip-auth` green
+- [x] **Signet governance of Warden policy** (capstone, commit `1705034`): policy signed by the governing Sovereign at the Signet via `RulesetSigner` seam + governor pinning (`expectedSigner` through `verifyRulesetChain`/`activeRuleset`/`authorizeActor`); decline → `GovernanceDeclined`; **forge-proof proven** — a compromised self-signing Warden is rejected by pinning, failing closed to factor2. A rooted Warden can no longer rewrite its own operating law. Self-governed remains the default when no governor is set.
+- [x] `@hearthold/core` + `@hearthold/control-types` consumable from outside the monorepo — **decided 2026-07-08: local `npm link`/`file:` dependency for now**, not reproducible for CI/other machines yet; registry vs. submodule choice deferred to when that starts to matter
 
 sevenfold side:
 - [x] This brief moved into the sevenfold repo, pointer left in hearthold

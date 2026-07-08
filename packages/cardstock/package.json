@@ -4,11 +4,14 @@
   "private": true,
   "type": "module",
   "description": "Sevenfold's card kernel: veracityOf()/displayVeracity(), Deck, TableState, and the kernel event bus — pure, transport-free.",
+  "sideEffects": false,
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./veracity": { "types": "./dist/veracity.d.ts", "import": "./dist/veracity.js" },
+    "./deck": { "types": "./dist/deck.d.ts", "import": "./dist/deck.js" },
+    "./table-state": { "types": "./dist/table-state.d.ts", "import": "./dist/table-state.js" },
+    "./events": { "types": "./dist/events.d.ts", "import": "./dist/events.js" },
+    "./bus": { "types": "./dist/bus.d.ts", "import": "./dist/bus.js" }
   },
   "types": "./dist/index.d.ts",
   "main": "./dist/index.js",

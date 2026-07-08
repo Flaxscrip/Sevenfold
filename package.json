@@ -6,11 +6,14 @@
   "type": "module",
   "license": "MIT",
   "workspaces": [
-    "packages/cardstock"
+    "packages/cardstock",
+    "apps/*"
   ],
   "scripts": {
     "build": "tsc --build",
     "clean": "tsc --build --clean",
+    "dev:table": "npm run build && npm run dev -w @sevenfold/table",
+    "build:table": "npm run build && npm run build -w @sevenfold/table",
     "e2e:veracity": "npm run build && node --experimental-strip-types scripts/e2e-veracity.ts",
     "e2e:deck": "npm run build && node --experimental-strip-types scripts/e2e-deck.ts",
     "e2e:table-state": "npm run build && node --experimental-strip-types scripts/e2e-table-state.ts",
