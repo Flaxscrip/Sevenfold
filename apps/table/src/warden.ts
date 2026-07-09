@@ -23,7 +23,25 @@ import type {
   WardenSnapshot,
 } from '@hearthold/control-types';
 
+import type { Deck } from '@sevenfold/cardstock/deck';
+
 export type { CardFace, TriageItem } from '@hearthold/control-types';
+export type { Deck } from '@sevenfold/cardstock/deck';
+
+/**
+ * ── PENDING SEAM (deck persistence) ─────────────────────────────────────────────────────────────
+ * The Warden control endpoints for decks aren't built yet (Hearthold handoff). Because decks are
+ * data-plane artefacts the Warden already custodies, persistence runs Warden-side (it holds the
+ * wallet + filesystem — the browser never does). Planned wire shapes:
+ *   GET  /api/decks        → { decks: Deck[] }
+ *   POST /api/decks        ← Deck               (upsert by name)
+ *   POST /api/decks/remove ← { name: string }
+ * Until they exist, `liveSource.listDecks()` degrades to [] and saves throw; the mock source is the
+ * demo path. When the endpoints land, `DecksResponse` moves to `@hearthold/control-types`.
+ */
+interface DecksResponse {
+  decks: Deck[];
+}
 
 export interface FaceClient {
   /** `tier` = the AuthzTier the session has satisfied (1=STANDING … 4=MULTIFACTOR); default STANDING. */
@@ -37,6 +55,10 @@ export interface DataSource {
   triage(): Promise<TriageItem[]>;
   /** Confirm a quarantined artefact at a chosen sensitivity — the human gesture IS the reveal. */
   confirmTriage(artefactId: string, sensitivity: number): Promise<TriageItem>;
+  /** Saved decks (queries + disclosure policy). Persisted Warden-side; the browser is a pure client. */
+  listDecks(): Promise<Deck[]>;
+  saveDeck(deck: Deck): Promise<void>;
+  removeDeck(name: string): Promise<void>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -76,6 +98,16 @@ export const liveSource: DataSource = {
   triage: async () => (await get<TriageQueueResponse>('/api/triage')).queue,
   confirmTriage: async (artefactId, sensitivity) =>
     (await post<TriageConfirmResponse>('/api/triage/confirm', { artefactId, sensitivity } satisfies TriageConfirmRequest)).item,
+  async listDecks() {
+    // Endpoint pending (see PENDING SEAM) — degrade to no decks rather than erroring the whole Table.
+    try {
+      return (await get<DecksResponse>('/api/decks')).decks;
+    } catch {
+      return [];
+    }
+  },
+  saveDeck: async (deck) => void (await post<unknown>('/api/decks', deck)),
+  removeDeck: async (name) => void (await post<unknown>('/api/decks/remove', { name })),
   subscribe(onEvent) {
     const es = new EventSource(`${BASE}/api/events`);
     es.onmessage = (m: MessageEvent<string>) => {

@@ -20,7 +20,11 @@ An npm workspace with a kernel library and a UI app:
   **Triage/reveal** is wired: the born-obsidian queue (`GET /api/triage`) renders fully obsidian (G1),
   confirm/adjust at a chosen sensitivity (`POST /api/triage/confirm`) flips a card into the spread and
   fires `card:reveal` on `createBus()` (the Lattice's future feed), batch-confirm supported, and live
-  `triage-confirmed`/`submission-stored` SSE (`/api/events`) refreshes the surface.
+  `triage-confirmed`/`submission-stored` SSE (`/api/events`) refreshes the surface. **Decks** panel:
+  saved queries with a policy — create/delete, collector meters (`deckMeters` count over the vault), and
+  select-to-filter the spread (`deckMatches`). Deck persistence runs through the DataSource seam (mock
+  now; live = pending Warden endpoints per **decision #4** — the Table is a control-plane *client*, the
+  Warden holds the wallet and persists data-plane artefacts; the browser never signs).
 
 Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
 `P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.
@@ -28,14 +32,16 @@ Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `
 ### The browser/Node split in cardstock (binding — don't break it)
 
 cardstock is consumed from two worlds: Node (e2e scripts, a future backend) and the **browser**
-(`apps/table`). `deck.ts` (`node:fs`) and `table-state.ts` (Keymaster vault I/O) are **Node-only**;
-`veracity.ts`, `events.ts`, `bus.ts` are **browser-safe**. This is enforced by **subpath exports** in
-`packages/cardstock/package.json` (`sideEffects: false` + `./veracity`, `./bus`, `./deck`, …): the
-browser imports `@sevenfold/cardstock/veracity` and `/bus` only, never the `.` barrel (which pulls
-`node:fs`). `veracity.ts` keeps only a **type** import of `@hearthold/core` (SEALED compared as the
-numeric `4`) so no core runtime — and thus no `node:crypto`/`@didcid` — enters the browser bundle. If
-you add a Node-only dependency to cardstock, put it behind its own subpath; never let the browser reach
-it. Verify with `npm run build -w @sevenfold/table` (rollup fails loudly if `node:*` leaks in).
+(`apps/table`). `deck-store.ts` (`node:fs`, the `DeckStore`) and `table-state.ts` (Keymaster vault I/O)
+are **Node-only**; `veracity.ts`, `deck.ts` (the pure `Deck` type + `deckMatches`/`deckMeters`),
+`events.ts`, `bus.ts` are **browser-safe**. This is enforced by **subpath exports** in
+`packages/cardstock/package.json` (`sideEffects: false` + `./veracity`, `./deck`, `./deck-store`,
+`./bus`, …): the browser imports the pure subpaths (`/veracity`, `/deck`, `/bus`) only, never the `.`
+barrel or `/deck-store` (which pull `node:fs`). `veracity.ts`/`deck.ts` keep only **type** imports of
+`@hearthold/core` (e.g. SEALED compared as the numeric `4`) so no core runtime — and thus no
+`node:crypto`/`@didcid` — enters the browser bundle. If you add a Node-only dependency to cardstock,
+put it behind its own subpath; never let the browser reach it. Verify with
+`npm run build -w @sevenfold/table` (rollup fails loudly if `node:*` leaks in).
 
 ### Commands
 
@@ -158,9 +164,10 @@ scratch. Status of each P0 item, this repo:
    a field on `Artefact`. Note: `VeracityInput.artefact` is typed as a local `ArtefactShape` (`{ kind?,
    metadata? }`), not an import of Warden's `Artefact` — `Artefact` lives in `@hearthold/warden`, an app
    package outside Sevenfold's published-package boundary; the derivation rules don't read it anyway.
-2. `Deck` + `DeckStore` — **implemented**, `packages/cardstock/src/deck.ts`. Same minimal file-backed
-   pattern as Hearthold's `VaultStore` (`decks.json` in the client's data folder), except `put()`
-   upserts by `name` rather than appending — Decks are user-curated/named, not an append-only log like
+2. `Deck` — **implemented**. Pure logic (`Deck` type, `deckMatches`, `deckMeters`) in `deck.ts`
+   (browser-safe); the file-backed `DeckStore` is split into `deck-store.ts` (Node-only, `node:fs`).
+   Same minimal pattern as Hearthold's `VaultStore` (`decks.json` in the client's data folder), except
+   `put()` upserts by `name` rather than appending — Decks are user-curated/named, not an append-only log like
    artefacts. Round-trip tested via `npm run e2e:deck` (`scripts/e2e-deck.ts`).
 3. `TableState` — **implemented**, `packages/cardstock/src/table-state.ts`. `createTableVault` /
    `saveTableState` / `loadTableState` wrap a `KeymasterHandle`'s `createVault`/`addVaultItem`/

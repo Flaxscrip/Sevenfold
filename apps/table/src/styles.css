@@ -24,8 +24,29 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .error { color: #d9534f; font-size: 13px; }
 .empty { color: var(--ink-dim); }
 
-/* ── The spread ───────────────────────────────────────────────────────────── */
-.spread { display: flex; flex-wrap: wrap; gap: 18px; }
+/* ── Body: decks panel + spread ───────────────────────────────────────────── */
+.body { display: flex; gap: 22px; align-items: flex-start; }
+.spread { display: flex; flex-wrap: wrap; gap: 18px; flex: 1; }
+
+/* ── Decks panel ──────────────────────────────────────────────────────────── */
+.decks { width: 210px; flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.decks h2 { font-family: var(--font-display); font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 4px; }
+.deck-chip { border: 1px solid var(--deck-edge); border-radius: 10px; background: var(--card-bg); overflow: hidden; }
+.deck-chip.active { border-color: var(--accent); }
+.deck-chip.all { padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; color: var(--ink); font-family: var(--font-body); }
+.deck-open { width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: none; color: var(--ink); padding: 9px 12px; cursor: pointer; font-family: var(--font-body); text-align: left; }
+.deck-name { font-weight: 600; flex: 1; }
+.deck-spec { font-size: 9px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+.count { background: var(--deck-edge); color: var(--ink); border-radius: 10px; padding: 1px 8px; font-size: 11px; }
+.deck-policy { display: flex; align-items: center; gap: 5px; padding: 0 10px 8px; }
+.deck-policy .chip { font-size: 8px; letter-spacing: 0.05em; color: var(--ink-dim); border: 1px solid var(--deck-edge); border-radius: 7px; padding: 1px 5px; }
+.deck-del { margin-left: auto; background: none; border: none; color: var(--ink-dim); cursor: pointer; font-size: 11px; }
+
+.deck-new { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--deck-edge); }
+.deck-new input { background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+.deck-new-row { display: flex; gap: 4px; }
+.deck-new-row select { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 6px; padding: 4px; font-size: 10px; }
+.deck-create { background: var(--accent); color: var(--card-bg); border: none; border-radius: 14px; padding: 6px; cursor: pointer; font-size: 12px; }
 
 .card {
   width: 190px; border-radius: var(--card-radius); position: relative;

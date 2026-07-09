@@ -6,6 +6,7 @@ export type { Sensitivity } from '@hearthold/core';
 
 export * from './veracity.js';
 export * from './deck.js';
+export * from './deck-store.js';
 export * from './table-state.js';
 export * from './events.js';
 export * from './bus.js';

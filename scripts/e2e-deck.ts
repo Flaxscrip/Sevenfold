@@ -1,5 +1,5 @@
 /**
- * e2e: DeckStore — decks.json round-trip (P0-BRIEF.md item 2).
+ * e2e: Deck — decks.json round-trip (DeckStore) + the pure query helpers (deckMatches/deckMeters).
  *
  * Pure filesystem, no Archon node needed. Run:  npm run e2e:deck
  */
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { DisclosureMode, Sensitivity } from '@hearthold/core';
-import { DeckStore, type Deck } from '@sevenfold/cardstock';
+import { DeckStore, deckMatches, deckMeters, type Deck, type DeckCard } from '@sevenfold/cardstock';
 
 const assert = (cond: boolean, msg: string): void => {
   if (!cond) throw new Error(`ASSERT: ${msg}`);
@@ -58,7 +58,31 @@ async function main(): Promise<void> {
   } finally {
     await rm(dataFolder, { recursive: true, force: true });
   }
+
+  // ── Pure query helpers (deckMatches / deckMeters) ────────────────────────────
+  const cards: DeckCard[] = [
+    { kind: 'document', observedAt: '2026-03-01T00:00:00Z' },
+    { kind: 'document', observedAt: '2026-11-01T00:00:00Z' },
+    { kind: 'location', observedAt: '2026-06-15T00:00:00Z' },
+    { kind: 'location', observedAt: '2025-12-31T00:00:00Z' }, // before the window
+  ];
+  const library: Deck = {
+    name: 'Library',
+    spec: { kind: 'document' },
+    policy: { maxSensitivity: Sensitivity.LOW, defaultMode: DisclosureMode.ATTESTATION },
+  };
+  const travels2026: Deck = {
+    name: 'Travels 2026',
+    spec: { kind: 'location', from: '2026-01-01', to: '2026-12-31' },
+    policy: { maxSensitivity: Sensitivity.MEDIUM, defaultMode: DisclosureMode.SELECTIVE },
+  };
+
+  assert(deckMatches(library.spec, cards[0] as DeckCard), 'deckMatches: a document matches a document deck');
+  assert(!deckMatches(library.spec, cards[2] as DeckCard), 'deckMatches: a location does not match a document deck');
+  assert(!deckMatches(travels2026.spec, cards[3] as DeckCard), 'deckMatches: a card before the window is excluded');
+  assert(deckMeters(library, cards).count === 2, 'deckMeters: the Library deck counts 2 documents');
+  assert(deckMeters(travels2026, cards).count === 1, 'deckMeters: Travels 2026 counts 1 in-window location');
 }
 
 await main();
-console.log('e2e:deck — decks.json round-trip passed');
+console.log('e2e:deck — decks.json round-trip + query helpers passed');

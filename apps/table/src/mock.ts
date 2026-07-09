@@ -5,6 +5,7 @@
  * the real endpoints: face granted iff `sensitivity <= tier`; faces are base64, as `CardFace` specifies.
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
+import type { Deck } from '@sevenfold/cardstock/deck';
 
 import type { CardFace, DataSource, TriageItem } from './warden';
 
@@ -23,6 +24,12 @@ const vault: VaultItem[] = [
   { id: 'art-book-hhgg', kind: 'document', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-07-06T18:20:00Z' },
   { id: 'art-book-dune', kind: 'document', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-07-06T18:22:00Z' },
   { id: 'art-loc-cafe', kind: 'location', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-07-07T12:40:00Z' },
+];
+
+// Saved decks (numeric sensitivity + string mode are assignable to the branded types directly).
+const decks: Deck[] = [
+  { name: 'Library', spec: { kind: 'document' }, policy: { maxSensitivity: 1, defaultMode: 'ATTESTATION' } },
+  { name: 'Travels 2026', spec: { kind: 'location', from: '2026-01-01', to: '2026-12-31' }, policy: { maxSensitivity: 2, defaultMode: 'SELECTIVE' } },
 ];
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
@@ -69,6 +76,18 @@ export const mockSource: DataSource = {
     if (!item) throw new Error(`not in triage queue: ${artefactId}`);
     vault.push({ id: item.artefactId, kind: item.kind, sensitivity, sensitivityName: nameOf(sensitivity), observedAt: item.observedAt });
     return item;
+  },
+  async listDecks(): Promise<Deck[]> {
+    return decks.map((d) => ({ ...d }));
+  },
+  async saveDeck(deck): Promise<void> {
+    const idx = decks.findIndex((d) => d.name === deck.name);
+    if (idx >= 0) decks[idx] = deck;
+    else decks.push(deck);
+  },
+  async removeDeck(name): Promise<void> {
+    const idx = decks.findIndex((d) => d.name === name);
+    if (idx >= 0) decks.splice(idx, 1);
   },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.

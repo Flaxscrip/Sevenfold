@@ -1,13 +1,17 @@
 /**
- * Deck — a saved query with a disclosure policy, not a copy of data (P0-BRIEF.md item 2). Client-side
- * JSON, file-backed like Hearthold's `VaultStore` pattern (`decks.json`); no protocol change. Deck
- * policy is client convenience only — it can tighten disclosure but never widen what the Warden's
+ * Deck — a saved query with a disclosure policy, not a copy of data (P0-BRIEF.md item 2). Deck policy
+ * is client convenience only — it can tighten disclosure but never widen what the Warden's
  * `decideRelease()` allows.
+ *
+ * This module is **pure and browser-safe**: the `Deck` type plus query helpers (`deckMatches`,
+ * `deckMeters`). The file-backed `DeckStore` (which needs `node:fs`) lives in `./deck-store.ts` so the
+ * browser Table can import deck logic without dragging Node built-ins into its bundle.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import type { DisclosureMode, EvidenceClaimSpec, Sensitivity, WitnessKind } from '@hearthold/core';
 
-import type { DisclosureMode, EvidenceClaimSpec, Sensitivity } from '@hearthold/core';
+// Re-exported (type-only, erased) so browser consumers name these off `@sevenfold/cardstock/deck`
+// without importing `@hearthold/core` (Node-only runtime) directly.
+export type { DisclosureMode, EvidenceClaimSpec, Sensitivity, WitnessKind } from '@hearthold/core';
 
 export interface Deck {
   name: string;
@@ -21,47 +25,27 @@ export interface Deck {
   theme?: string;
 }
 
-/**
- * Minimal file-backed Deck store — same pattern as Hearthold's `VaultStore`, a single JSON file under
- * the client's data folder (`decks.json`). Unlike `VaultStore.put` (append-only, keyed by content
- * hash), Decks are user-curated and named, so `put` upserts by `name`. Holds no artefact payloads —
- * only saved queries and policy, consistent with the kernel's "no plaintext at rest" invariant.
- */
-export class DeckStore {
-  private readonly file: string;
+/** The minimal structural view of a vault card a deck query filters on (kind + observation time). */
+export interface DeckCard {
+  kind: string;
+  observedAt: string;
+}
 
-  constructor(private readonly dataFolder: string) {
-    this.file = join(dataFolder, 'decks.json');
-  }
+/** Whether a card satisfies a deck's saved query: matching kind, within the optional time window. */
+export function deckMatches(spec: Pick<EvidenceClaimSpec, 'kind' | 'from' | 'to'>, card: DeckCard): boolean {
+  if (card.kind !== spec.kind) return false;
+  // ISO-8601 timestamps compare correctly lexicographically.
+  if (spec.from !== undefined && card.observedAt < spec.from) return false;
+  if (spec.to !== undefined && card.observedAt > spec.to) return false;
+  return true;
+}
 
-  private async readAll(): Promise<Deck[]> {
-    try {
-      return JSON.parse(await readFile(this.file, 'utf8')) as Deck[];
-    } catch {
-      return [];
-    }
-  }
+export interface DeckMeter {
+  /** How many cards in the collection match this deck's query. */
+  count: number;
+}
 
-  async put(deck: Deck): Promise<void> {
-    await mkdir(this.dataFolder, { recursive: true });
-    const all = await this.readAll();
-    const idx = all.findIndex((d) => d.name === deck.name);
-    if (idx >= 0) all[idx] = deck;
-    else all.push(deck);
-    await writeFile(this.file, JSON.stringify(all, null, 2), 'utf8');
-  }
-
-  async get(name: string): Promise<Deck | undefined> {
-    return (await this.readAll()).find((d) => d.name === name);
-  }
-
-  async remove(name: string): Promise<void> {
-    await mkdir(this.dataFolder, { recursive: true });
-    const all = await this.readAll();
-    await writeFile(this.file, JSON.stringify(all.filter((d) => d.name !== name), null, 2), 'utf8');
-  }
-
-  async list(): Promise<Deck[]> {
-    return this.readAll();
-  }
+/** The collector meter for a deck: the count of matching cards (over whatever set is passed in). */
+export function deckMeters(deck: Deck, cards: readonly DeckCard[]): DeckMeter {
+  return { count: cards.reduce((n, c) => (deckMatches(deck.spec, c) ? n + 1 : n), 0) };
 }

@@ -12,7 +12,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { WardenSnapshot } from '@hearthold/control-types';
 import { createBus } from '@sevenfold/cardstock/bus';
 
+import { deckMatches, type Deck } from '@sevenfold/cardstock/deck';
+
 import { Card } from './cards';
+import { DecksPanel } from './decks';
 import { TriageCard } from './triage';
 import { liveSource, type CardFace, type DataSource, type TriageItem } from './warden';
 import { mockSource } from './mock';
@@ -34,6 +37,8 @@ export function App(): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
   const [faces, setFaces] = useState<Record<string, CardFace>>({});
   const [queue, setQueue] = useState<TriageItem[]>([]);
+  const [decks, setDecks] = useState<Deck[]>([]);
+  const [selectedDeck, setSelectedDeck] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [theme, setTheme] = useState<Theme>('hearth');
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +49,7 @@ export function App(): React.JSX.Element {
 
   // Pull the whole surface: vault snapshot, every card's face (at the session tier), and the queue.
   const refresh = useCallback(async () => {
-    const [snap, q] = await Promise.all([source.snapshot(), source.triage()]);
+    const [snap, q, dk] = await Promise.all([source.snapshot(), source.triage(), source.listDecks()]);
     const settled = await Promise.all(
       snap.vault.map(async (item) => {
         try {
@@ -56,6 +61,7 @@ export function App(): React.JSX.Element {
     );
     setSnapshot(snap);
     setQueue(q);
+    setDecks(dk);
     setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
   }, []);
 
@@ -97,6 +103,29 @@ export function App(): React.JSX.Element {
     }
   }, [queue, bus, refresh]);
 
+  const createDeck = useCallback(async (deck: Deck) => {
+    try {
+      await source.saveDeck(deck);
+      setDecks(await source.listDecks());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const deleteDeck = useCallback(async (name: string) => {
+    try {
+      await source.removeDeck(name);
+      setSelectedDeck((cur) => (cur === name ? null : cur));
+      setDecks(await source.listDecks());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  // A selected deck filters the spread to its matching cards; meters still count over the full vault.
+  const activeDeck = decks.find((d) => d.name === selectedDeck) ?? null;
+  const shown = snapshot ? (activeDeck ? snapshot.vault.filter((v) => deckMatches(activeDeck.spec, v)) : snapshot.vault) : [];
+
   return (
     <div className="app">
       <header>
@@ -131,12 +160,25 @@ export function App(): React.JSX.Element {
         </section>
       )}
 
-      <main className="spread">
-        {snapshot?.vault.map((item) => (
-          <Card key={item.id} item={item} face={faces[item.id]} revealing={revealed.has(item.id)} />
-        ))}
-        {snapshot && snapshot.vault.length === 0 && <p className="empty">The vault is empty.</p>}
-      </main>
+      <div className="body">
+        <DecksPanel
+          decks={decks}
+          vault={snapshot?.vault ?? []}
+          selected={selectedDeck}
+          onSelect={setSelectedDeck}
+          onCreate={(d) => void createDeck(d)}
+          onDelete={(n) => void deleteDeck(n)}
+        />
+
+        <main className="spread">
+          {shown.map((item) => (
+            <Card key={item.id} item={item} face={faces[item.id]} revealing={revealed.has(item.id)} />
+          ))}
+          {snapshot && shown.length === 0 && (
+            <p className="empty">{activeDeck ? 'No cards match this deck yet.' : 'The vault is empty.'}</p>
+          )}
+        </main>
+      </div>
 
       <footer className="legend">
         <span><i className="dot s-public" /> PUBLIC</span>
