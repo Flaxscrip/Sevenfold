@@ -42,7 +42,10 @@ function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JS
   }
   let text: string;
   try {
-    text = atob(face.face);
+    // Faces are UTF-8 bytes, base64-encoded — decode base64 → bytes → UTF-8 (atob alone is Latin-1
+    // and mangles accents/dashes/non-ASCII).
+    const bytes = Uint8Array.from(atob(face.face), (c) => c.charCodeAt(0));
+    text = new TextDecoder().decode(bytes);
   } catch {
     text = '(unreadable face)';
   }
