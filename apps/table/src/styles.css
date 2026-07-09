@@ -123,3 +123,37 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .dot.s-medium { background: var(--sens-medium); }
 .dot.s-high { background: var(--sens-high); }
 .dot.s-sealed { background: var(--sens-sealed); border: 1px solid var(--ink-dim); }
+
+/* ── The Oracle: Divination → Forge → Burn ─────────────────────────────────── */
+.oracle { margin-bottom: 24px; }
+.divine-bar { display: flex; gap: 8px; max-width: 640px; }
+.divine-bar input { flex: 1; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 22px; padding: 10px 16px; font-family: var(--font-body); font-size: 13px; }
+.divine-bar button { background: var(--accent); color: var(--card-bg); border: none; border-radius: 22px; padding: 10px 22px; cursor: pointer; font-size: 13px; }
+.oracle-cards { display: flex; gap: 18px; margin-top: 16px; flex-wrap: wrap; align-items: flex-start; }
+
+/* Divination — an unsealed draft: dashed, no seal, never leaves the house. */
+.card.v-draft { border: 2px dashed var(--ink-dim); opacity: 0.95; width: 300px; }
+.s-draft { background: var(--card-bg); }
+.draft-answer { font-size: 12px; line-height: 1.45; color: var(--ink); margin: 4px 0 8px; }
+.draft-cites { font-size: 10px; color: var(--ink-dim); }
+.cites-head { text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+.draft-cites ul { margin: 0; padding-left: 14px; }
+.draft-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 8px; }
+.machine { font-size: 8px; color: var(--ink-dim); font-style: italic; }
+.forge { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 14px; padding: 5px 11px; cursor: pointer; font-size: 11px; white-space: nowrap; }
+
+/* Attestation scroll — single-use, expiring; burns on play. */
+.card.scroll { border: 2px solid var(--ver-uncommon); width: 300px; }
+.s-scroll { background: linear-gradient(180deg, color-mix(in srgb, var(--ver-uncommon) 14%, var(--card-bg)), var(--card-bg) 45%); }
+.trust { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; padding: 1px 7px; border-radius: 9px; }
+.trust.witnessed { background: var(--ver-rare); color: #111; }
+.trust.composite { background: var(--ver-uncommon); color: #111; }
+.scroll-claim { font-size: 12px; line-height: 1.45; margin: 4px 0 8px; }
+.scroll-evidence { font-size: 10px; color: var(--ink-dim); }
+.scroll-evidence .root { font-family: monospace; font-size: 9px; opacity: 0.7; margin-top: 2px; }
+.scroll-terms { display: flex; flex-direction: column; gap: 2px; font-size: 8px; color: var(--ink-dim); margin-top: 8px; letter-spacing: 0.04em; }
+.burn-banner { margin-top: 8px; font-size: 10px; color: var(--accent); }
+.burn-banner.refused { color: #d9534f; }
+.scroll-foot { margin-top: 10px; }
+.present { background: var(--accent); color: var(--card-bg); border: none; border-radius: 14px; padding: 5px 12px; cursor: pointer; font-size: 11px; }
+.card.scroll.burned { opacity: 0.5; filter: grayscale(0.85); }

@@ -7,7 +7,7 @@
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 import type { Deck } from '@sevenfold/cardstock/deck';
 
-import type { CardFace, DataSource, TriageItem } from './warden';
+import type { CardFace, DataSource, PresentResult, ProofRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -33,6 +33,9 @@ const vault: VaultItem[] = [
   { id: 'art-loc-home', kind: 'location', sensitivity: 2, sensitivityName: 'MEDIUM', observedAt: '2026-07-01T08:05:00Z' },
   { id: 'art-web-private', kind: 'browsing', sensitivity: 4, sensitivityName: 'SEALED', observedAt: '2026-07-08T07:30:00Z' },
 ];
+
+// Scrolls that have been presented once — a single-use txn refuses any replay (the burn).
+const spent = new Set<string>();
 
 // Saved decks (numeric sensitivity + string mode are assignable to the branded types directly).
 const decks: Deck[] = [
@@ -96,6 +99,49 @@ export const mockSource: DataSource = {
   async removeDeck(name): Promise<void> {
     const idx = decks.findIndex((d) => d.name === name);
     if (idx >= 0) decks.splice(idx, 1);
+  },
+  async divine(query): Promise<RecallResultView> {
+    const citations = vault
+      .filter((v) => v.kind === 'location')
+      .map((v) => ({ artefactId: v.id, kind: v.kind, observedAt: v.observedAt, score: 0.9 }));
+    return {
+      query,
+      answer:
+        'Your location trail places you at Café Trieste around 12:40 on 2026-07-07 — the most likely lunch that day. Fallible; a merchant receipt would strengthen it.',
+      citations,
+      descriptionSource: 'machine-derived',
+    };
+  },
+  async forge(input): Promise<ProofRecord> {
+    const now = new Date();
+    const until = new Date(now.getTime() + 10 * 60_000);
+    return {
+      id: `proof-${now.getTime()}`,
+      claim: input.claim,
+      kind: input.kind,
+      status: 'granted',
+      credentialDid: `did:cid:scroll-${now.getTime()}`,
+      evidence: [
+        {
+          kind: input.kind,
+          observedFrom: input.from ?? '',
+          observedTo: input.to ?? '',
+          count: vault.filter((v) => v.kind === input.kind).length,
+          witnessedBy: ['did:cid:phone-familiar'],
+          merkleRoot: 'sha256:9f2c…(demo)',
+        },
+      ],
+      validUntil: until.toISOString(),
+      approved: false,
+      trustClass: 'witnessed',
+      at: now.toISOString(),
+    };
+  },
+  async present(scroll): Promise<PresentResult> {
+    const id = scroll.credentialDid ?? scroll.id;
+    if (spent.has(id)) return { verified: false, reason: 'already spent — single-use scroll, burned on play' };
+    spent.add(id);
+    return { verified: true };
   },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.

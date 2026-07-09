@@ -53,6 +53,20 @@ The same cards, the same selection, one click later in the **Ledger** theme: lig
 
 ---
 
+## 5 · The crafting ladder — Divination → Forge → Burn
+
+![A divination forged into a single-use Attestation scroll](img/06-forged-scroll.png)
+
+Ask your vault a question and you get a **Divination**: a free, local recall answer rendered as an *unsealed draft* — dashed frame, no seal, its citations listed, labelled **machine-derived · never leaves the house**. It is fallible by construction and says so ("a merchant receipt would strengthen it"). It is *never* a verifiable claim on its own, and it never crosses the boundary.
+
+When an answer matters, pay the ritual cost: **Forge** it. The draft's citations become the evidence spec; the Warden assembles a provenance graph, steps up for proof-of-human on anything sensitive, and mints an **Attestation scroll** — here `WITNESSED`, backed by two cross-witnessed location observations under a committed Merkle root, **single-use**, and **valid until** a near expiry. This is the crafting ladder: *ask freely; forge when it counts.*
+
+![Presented once, the scroll burns; a replay is refused](img/07-burned.png)
+
+And then it **burns**. Presenting the scroll to a verifier succeeds exactly once; the single-use `txn` refuses every replay, and the card greys out — spent. Better evidence forges a better scroll next time; the weak one is gone. This is the protocol-level embodiment of the design law **scrolls burn, decks remain**: external disclosures are ephemeral and expiring by construction, while the vault — and the decks you've curated over it — are forever.
+
+---
+
 ## What every element decodes to
 
 The card *is* the data; the frame *is* the metadata. Nothing is decorative:
@@ -110,10 +124,10 @@ Hearthold supplies the trust kernel this entire Table stands on: the vault, the 
 
 ## Status & what's next
 
-**Working now, standalone** (`npm run dev:table`): the live vault as cards, born-obsidian triage → reveal, decks with select-to-filter, and the Hearth/Ledger token contract — all against the real Hearthold control types.
+**Working now, standalone** (`npm run dev:table`): the live vault as cards, born-obsidian triage → reveal, decks with select-to-filter, the Hearth/Ledger token contract, and the full **Divination → Forge → Burn** crafting ladder — all against the real Hearthold control types.
 
-**Wired, awaiting the live Warden daemon:** card-face hydration, triage confirm, and (in flight now) deck + table-state persistence — all Warden-side, per decision #4.
+**Wired, awaiting the live Warden daemon:** card-face hydration, triage confirm; deck + table-state persistence and the Signet-stepped forge/present endpoints (in flight / small handoffs) — all Warden-side, per decision #4.
 
-**Next:** the **Divination → forge → burn** flow (ask your vault → a free local draft → forge it into a single-use Attestation scroll under the Signet → present it once), then the two end-to-end use cases — a shelf-scan earning a Warden-issued *Librarian* Mark, and a lunch question forged into a scroll that burns on play.
+**Next:** the two end-to-end use cases on a live daemon — a shelf-scan earning a Warden-issued *Librarian* Mark (UC2), and a lunch question forged into a scroll that burns on play (UC1).
 
 **The one decision that gates the most:** the **axes / City Key pact**. Until it's settled, Sevenfold stays axes-free by design — the pips wait for us.

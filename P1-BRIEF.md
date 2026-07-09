@@ -107,7 +107,14 @@ sevenfold side:
   live in `:root` (a theme can't remap them), both themes define the exact same surface-token set
   (nothing hidden), and the seal has a glyph in every theme. Mutation-tested (a theme remapping a
   semantic token fails the suite).
-- [ ] Divination draft card → forge → scroll card → burn, driven from the UI
+- [~] Divination draft card → forge → scroll card → burn, driven from the UI — **built** (`oracle.tsx`):
+  an "Ask your vault" bar; the **Divination** renders as an unsealed *draft* card (dashed, no seal,
+  machine-derived, citations listed) — live-capable via `POST /api/recall`. **Forge** mints an
+  Attestation **scroll** card (trust class, evidence summary, `validUntil`, single-use "burns on play").
+  **Present** verifies once then the scroll visibly **burns** (grayed/spent); a replay is refused. Fires
+  `query:divine`/`scroll:forge`/`scroll:burn` on the bus. Forge + present run against a **pending seam**
+  (`POST /api/forge` is Signet-stepped, `POST /api/present` single-use — Warden endpoints not built yet;
+  mock drives the loop standalone). Remaining: the forge/present endpoints (small Hearthold handoff).
 
 joint (the actual exit):
 - [ ] **UC2 live:** shelf scan → triage reveal → Library deck ≥ 25 → Librarian I claimed, Warden-issued, verifiable

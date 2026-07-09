@@ -1,0 +1,87 @@
+/**
+ * The Oracle — Divination → Forge → Burn (P1 §5), the crafting ladder.
+ *
+ * A **Divination** is a free, local recall answer: an unsealed *draft* card — dashed frame, no seal,
+ * machine-derived, never leaves the house. Forging it pays the ritual cost (step-up per sensitivity)
+ * to mint an **Attestation scroll**: a single-use, expiring credential that **burns on play**. Weak
+ * scrolls expose weak evidence, which is the motivation to witness more. Scrolls burn; decks remain.
+ */
+import type { ProofRecord, RecallResultView, PresentResult } from './warden';
+
+export function DivinationCard({ draft, onForge }: { draft: RecallResultView; onForge: () => void }): React.JSX.Element {
+  return (
+    <div className="card v-draft draft">
+      <div className="frame s-draft">
+        <div className="type-line">
+          <span className="kind">divination</span>
+          <span className="sens">draft</span>
+        </div>
+        <div className="draft-answer">{draft.answer}</div>
+        <div className="draft-cites">
+          <div className="cites-head">cites {draft.citations.length} observation{draft.citations.length === 1 ? '' : 's'}</div>
+          <ul>
+            {draft.citations.map((c) => (
+              <li key={c.artefactId}>
+                {c.kind} · {c.observedAt.slice(0, 10)} · {c.score.toFixed(2)}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="draft-foot">
+          <span className="machine">machine-derived · never leaves the house</span>
+          <button className="forge" onClick={onForge}>
+            Forge scroll →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ScrollCard({
+  scroll,
+  onPresent,
+  presented,
+  burned,
+}: {
+  scroll: ProofRecord;
+  onPresent: () => void;
+  presented: PresentResult | null;
+  /** Sticky: once presented-and-verified, the scroll stays spent even as replays are refused. */
+  burned: boolean;
+}): React.JSX.Element {
+  const evidence = scroll.evidence?.[0];
+  return (
+    <div className={`card scroll ${burned ? 'burned' : ''}`}>
+      <div className="frame s-scroll">
+        <div className="type-line">
+          <span className="kind">attestation</span>
+          <span className={`trust ${scroll.trustClass}`}>{scroll.trustClass}</span>
+        </div>
+        <div className="scroll-claim">{scroll.claim}</div>
+        {evidence && (
+          <div className="scroll-evidence">
+            {evidence.count} {evidence.kind} obs · witnessed by {evidence.witnessedBy.length}
+            <div className="root">{evidence.merkleRoot}</div>
+          </div>
+        )}
+        <div className="scroll-terms">
+          <span>single-use · burns on play</span>
+          {scroll.validUntil && <span>valid until {new Date(scroll.validUntil).toLocaleTimeString()}</span>}
+        </div>
+
+        {presented?.verified ? (
+          <div className="burn-banner">✓ verified once — this scroll is now spent</div>
+        ) : presented ? (
+          <div className="burn-banner refused">✗ {presented.reason}</div>
+        ) : null}
+
+        <div className="scroll-foot">
+          <button className="present" onClick={onPresent}>
+            {presented ? 'Present again' : 'Present to verifier'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

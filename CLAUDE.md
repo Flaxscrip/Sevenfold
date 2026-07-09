@@ -24,7 +24,11 @@ An npm workspace with a kernel library and a UI app:
   saved queries with a policy — create/delete, collector meters (`deckMeters` count over the vault), and
   select-to-filter the spread (`deckMatches`). Deck persistence runs through the DataSource seam (mock
   now; live = pending Warden endpoints per **decision #4** — the Table is a control-plane *client*, the
-  Warden holds the wallet and persists data-plane artefacts; the browser never signs).
+  Warden holds the wallet and persists data-plane artefacts; the browser never signs). **Oracle** flow
+  (`oracle.tsx`): Divination (unsealed draft card via `POST /api/recall`) → Forge (Attestation scroll,
+  single-use) → Present/Burn (verifies once, then the scroll burns; replay refused) — fires
+  `query:divine`/`scroll:forge`/`scroll:burn` on the bus. Forge/present are a pending seam (Signet-stepped
+  Warden endpoints not built yet).
 
 Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
 `P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.

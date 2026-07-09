@@ -16,8 +16,9 @@ import { deckMatches, type Deck } from '@sevenfold/cardstock/deck';
 
 import { Card } from './cards';
 import { DecksPanel } from './decks';
+import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
-import { liveSource, type CardFace, type DataSource, type TriageItem } from './warden';
+import { liveSource, type CardFace, type DataSource, type PresentResult, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 
 type Theme = 'hearth' | 'ledger';
@@ -40,6 +41,11 @@ export function App(): React.JSX.Element {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [selectedDeck, setSelectedDeck] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState<RecallResultView | null>(null);
+  const [scroll, setScroll] = useState<ProofRecord | null>(null);
+  const [presented, setPresented] = useState<PresentResult | null>(null);
+  const [burned, setBurned] = useState(false);
   const [theme, setTheme] = useState<Theme>('hearth');
   const [error, setError] = useState<string | null>(null);
 
@@ -122,6 +128,55 @@ export function App(): React.JSX.Element {
     }
   }, []);
 
+  // ── Divination → Forge → Burn ─────────────────────────────────────────────
+  const divine = useCallback(async () => {
+    const q = query.trim();
+    if (!q) return;
+    try {
+      const result = await source.divine(q);
+      setDraft(result);
+      setScroll(null); // a fresh divination clears any prior scroll
+      setPresented(null);
+      setBurned(false);
+      bus.emit('query:divine', { query: q });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [query, bus]);
+
+  const forge = useCallback(async () => {
+    if (!draft) return;
+    try {
+      const times = draft.citations.map((c) => c.observedAt).sort();
+      const forged = await source.forge({
+        claim: draft.answer,
+        kind: draft.citations[0]?.kind ?? 'location',
+        from: times[0],
+        to: times[times.length - 1],
+      });
+      setScroll(forged);
+      setPresented(null);
+      setBurned(false);
+      bus.emit('scroll:forge', { attestationId: forged.credentialDid ?? forged.id });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [draft, bus]);
+
+  const present = useCallback(async () => {
+    if (!scroll) return;
+    try {
+      const result = await source.present(scroll);
+      setPresented(result);
+      if (result.verified) {
+        setBurned(true);
+        bus.emit('scroll:burn', { attestationId: scroll.credentialDid ?? scroll.id });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [scroll, bus]);
+
   // A selected deck filters the spread to its matching cards; meters still count over the full vault.
   const activeDeck = decks.find((d) => d.name === selectedDeck) ?? null;
   const shown = snapshot ? (activeDeck ? snapshot.vault.filter((v) => deckMatches(activeDeck.spec, v)) : snapshot.vault) : [];
@@ -143,6 +198,25 @@ export function App(): React.JSX.Element {
       </header>
 
       {error && <p className="error">Warden error: {error}</p>}
+
+      <section className="oracle">
+        <form
+          className="divine-bar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void divine();
+          }}
+        >
+          <input placeholder="Ask your vault…  (e.g. where did I have lunch yesterday?)" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button type="submit">Divine</button>
+        </form>
+        {(draft || scroll) && (
+          <div className="oracle-cards">
+            {draft && <DivinationCard draft={draft} onForge={() => void forge()} />}
+            {scroll && <ScrollCard scroll={scroll} onPresent={() => void present()} presented={presented} burned={burned} />}
+          </div>
+        )}
+      </section>
 
       {queue.length > 0 && (
         <section className="triage-tray">
