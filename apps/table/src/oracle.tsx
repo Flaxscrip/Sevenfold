@@ -6,7 +6,7 @@
  * to mint an **Attestation scroll**: a single-use, expiring credential that **burns on play**. Weak
  * scrolls expose weak evidence, which is the motivation to witness more. Scrolls burn; decks remain.
  */
-import type { ProofRecord, RecallResultView, PresentResult } from './warden';
+import type { ProofRecord, RecallResultView, PresentResponse } from './warden';
 
 export function DivinationCard({ draft, onForge }: { draft: RecallResultView; onForge: () => void }): React.JSX.Element {
   return (
@@ -46,7 +46,7 @@ export function ScrollCard({
 }: {
   scroll: ProofRecord;
   onPresent: () => void;
-  presented: PresentResult | null;
+  presented: PresentResponse | null;
   /** Sticky: once presented-and-verified, the scroll stays spent even as replays are refused. */
   burned: boolean;
 }): React.JSX.Element {

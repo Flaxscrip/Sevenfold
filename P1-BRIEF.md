@@ -5,6 +5,8 @@
 
 **Repo paths (corrected 2026-07-08):** the hearthold **master clone is `~/hearthold`**; `~/Documents/Projects/personal/hearthold` is a **symlink** to it. Same repo, one build — `npm run build` in `~/hearthold` serves both paths; never treat them as two checkouts. Sevenfold's `file:` dependency already points at the master (`file:/Users/flaxscrip/hearthold/packages/core`).
 
+**Rename (2026-07-10, hearthold decision): Witness → Emissary** (the world-facing agent role; frees "witness" for DTG's VWC/W-DID sense and the act of witnessing observations). Role-sense mentions below read as Emissary; code-symbol quotes (`WitnessSubmission`, `witnessedBy`, `@hearthold/witness`, `WitnessKind`) remain literal until hearthold's code rename lands — coordinate the sweep with that commit.
+
 ---
 
 ## Goal
@@ -107,14 +109,15 @@ sevenfold side:
   live in `:root` (a theme can't remap them), both themes define the exact same surface-token set
   (nothing hidden), and the seal has a glyph in every theme. Mutation-tested (a theme remapping a
   semantic token fails the suite).
-- [~] Divination draft card → forge → scroll card → burn, driven from the UI — **built** (`oracle.tsx`):
-  an "Ask your vault" bar; the **Divination** renders as an unsealed *draft* card (dashed, no seal,
-  machine-derived, citations listed) — live-capable via `POST /api/recall`. **Forge** mints an
-  Attestation **scroll** card (trust class, evidence summary, `validUntil`, single-use "burns on play").
-  **Present** verifies once then the scroll visibly **burns** (grayed/spent); a replay is refused. Fires
-  `query:divine`/`scroll:forge`/`scroll:burn` on the bus. Forge + present run against a **pending seam**
-  (`POST /api/forge` is Signet-stepped, `POST /api/present` single-use — Warden endpoints not built yet;
-  mock drives the loop standalone). Remaining: the forge/present endpoints (small Hearthold handoff).
+- [x] Divination draft card → forge → scroll card → burn, driven from the UI — **built + wired live**
+  (`oracle.tsx`): an "Ask your vault" bar; the **Divination** renders as an unsealed *draft* card
+  (dashed, no seal, machine-derived, citations listed) via `POST /api/recall`. **Forge** mints an
+  Attestation **scroll** card (trust class, evidence summary, `validUntil`, single-use "burns on play")
+  via `POST /api/forge` (`ProveRequest`→`ProveResponse`, Signet-stepped for MEDIUM+). **Present** verifies
+  once via `POST /api/present` (`PresentRequest`→`PresentResponse`) then the scroll visibly **burns**
+  (grayed/spent); a replay is refused. Fires `query:divine`/`scroll:forge`/`scroll:burn` on the bus. The
+  forge/present endpoints shipped Hearthold-side (commit `142ec65`); the Table now imports the real types
+  (no more pending seam). Mock still drives the loop standalone for `dev:table`.
 
 joint (the actual exit):
 - [ ] **UC2 live:** shelf scan → triage reveal → Library deck ≥ 25 → Librarian I claimed, Warden-issued, verifiable

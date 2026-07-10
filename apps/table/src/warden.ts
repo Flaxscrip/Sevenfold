@@ -16,7 +16,10 @@ import type {
   CardFaceRequest,
   CardFaceResponse,
   ControlEvent,
+  PresentRequest,
+  PresentResponse,
   ProofRecord,
+  ProveRequest,
   ProveResponse,
   RecallResponse,
   RecallResultView,
@@ -29,31 +32,17 @@ import type {
 
 import type { Deck } from '@sevenfold/cardstock/deck';
 
-export type { CardFace, TriageItem, ProofRecord, RecallResultView } from '@hearthold/control-types';
+export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView } from '@hearthold/control-types';
 export type { Deck } from '@sevenfold/cardstock/deck';
 
-/** What a forge asks of the Warden: the claim + which vault data backs it (a divination's citations). */
-export interface ForgeInput {
-  claim: string;
-  kind: string;
-  from?: string;
-  to?: string;
-}
-/** Presenting a scroll to a verifier: verifies once, then the single-use txn refuses replays. */
-export interface PresentResult {
-  verified: boolean;
-  reason?: string;
-}
-
 /**
- * ── PENDING SEAM (forge + burn) ─────────────────────────────────────────────────────────────────
- * Divination (`POST /api/recall`) is live today. **Forge** (mint an Attestation from a divination) and
- * **present/burn** are not yet Warden control endpoints — forging is authority-bearing (Signet step-up
- * for MEDIUM+), and single-use enforcement is verifier-side (Hearthold `e2e:scroll-burn`). Planned:
- *   POST /api/forge   ← ForgeInput → { proof: ProofRecord }   (Signet-stepped; the scroll)
- *   POST /api/present ← { credentialDid } → PresentResult      (single-use; second call refused → burn)
- * Until they land, `liveSource.forge/present` call the endpoints and surface an error; mock is the demo.
+ * The Oracle — Divination → Forge → Burn — is LIVE (Hearthold commit 142ec65):
+ *   POST /api/recall  → RecallResponse            (divination; already wired)
+ *   POST /api/forge   ← ProveRequest → ProveResponse  (Signet-stepped mint; emits `scroll-forged`)
+ *   POST /api/present ← PresentRequest → PresentResponse (single-use burn; emits `scroll-burned`)
+ * The forge input is a `ProveRequest` subset the Table derives from a divination's citations.
  */
+export type ForgeInput = Pick<ProveRequest, 'claim' | 'kind' | 'from' | 'to'>;
 
 /**
  * ── PENDING SEAM (deck persistence) ─────────────────────────────────────────────────────────────
@@ -91,7 +80,7 @@ export interface DataSource {
   /** Forge a divination into a single-use Attestation scroll (Signet-stepped for MEDIUM+). */
   forge(input: ForgeInput): Promise<ProofRecord>;
   /** Present a scroll to a verifier — verifies once, then the single-use txn refuses (the burn). */
-  present(scroll: ProofRecord): Promise<PresentResult>;
+  present(scroll: ProofRecord): Promise<PresentResponse>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -142,8 +131,11 @@ export const liveSource: DataSource = {
   saveDeck: async (deck) => void (await post<unknown>('/api/decks', deck)),
   removeDeck: async (name) => void (await post<unknown>('/api/decks/remove', { name })),
   divine: async (query) => (await post<RecallResponse>('/api/recall', { query })).result,
-  forge: async (input) => (await post<ProveResponse>('/api/forge', input)).proof,
-  present: async (scroll) => post<PresentResult>('/api/present', { credentialDid: scroll.credentialDid }),
+  forge: async (input) => (await post<ProveResponse>('/api/forge', input satisfies ForgeInput)).proof,
+  present: async (scroll) => {
+    if (!scroll.credentialDid) throw new Error('this scroll has no credential to present (it was not granted)');
+    return post<PresentResponse>('/api/present', { credentialDid: scroll.credentialDid } satisfies PresentRequest);
+  },
   subscribe(onEvent) {
     const es = new EventSource(`${BASE}/api/events`);
     es.onmessage = (m: MessageEvent<string>) => {

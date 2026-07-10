@@ -27,8 +27,11 @@ An npm workspace with a kernel library and a UI app:
   Warden holds the wallet and persists data-plane artefacts; the browser never signs). **Oracle** flow
   (`oracle.tsx`): Divination (unsealed draft card via `POST /api/recall`) → Forge (Attestation scroll,
   single-use) → Present/Burn (verifies once, then the scroll burns; replay refused) — fires
-  `query:divine`/`scroll:forge`/`scroll:burn` on the bus. Forge/present are a pending seam (Signet-stepped
-  Warden endpoints not built yet).
+  `query:divine`/`scroll:forge`/`scroll:burn` on the bus. **Live** against the real endpoints (`POST
+  /api/recall`, `/api/forge` = `ProveRequest`→`ProveResponse`, `/api/present` = `PresentRequest`→
+  `PresentResponse`; Hearthold `142ec65`). Deck + table-state persistence endpoints are still pending
+  (that seam remains mock/degraded). Note: the **Witness agent role was renamed Emissary** hearthold-side
+  (`055825a`) — `AgentIdentity.role` is now `'emissary'`; `WitnessKind` (observation kind) is unchanged.
 
 Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
 `P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.

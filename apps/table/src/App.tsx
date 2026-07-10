@@ -3,7 +3,8 @@
  * revealed card's face through the Warden (tier STANDING on the home plane), and lays cards out as a
  * spread. Triage is the reveal: confirming a quarantined card flips it into the spread and fires
  * `card:reveal` on the kernel bus (the Lattice's future feed, P2). Live `triage-confirmed` /
- * `submission-stored` SSE keeps the queue current when a Witness submits or another surface confirms.
+ * `submission-stored` SSE keeps the queue current when a new observation is witnessed or another
+ * surface confirms.
  *
  * Data source: mock by default so `npm run dev:table` runs standalone; `VITE_DATASOURCE=live` drives a
  * running Warden control daemon.
@@ -18,7 +19,7 @@ import { Card } from './cards';
 import { DecksPanel } from './decks';
 import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
-import { liveSource, type CardFace, type DataSource, type PresentResult, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { liveSource, type CardFace, type DataSource, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 
 type Theme = 'hearth' | 'ledger';
@@ -44,7 +45,7 @@ export function App(): React.JSX.Element {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<RecallResultView | null>(null);
   const [scroll, setScroll] = useState<ProofRecord | null>(null);
-  const [presented, setPresented] = useState<PresentResult | null>(null);
+  const [presented, setPresented] = useState<PresentResponse | null>(null);
   const [burned, setBurned] = useState(false);
   const [theme, setTheme] = useState<Theme>('hearth');
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +80,7 @@ export function App(): React.JSX.Element {
   // (P2) folds over; here it drives the booster-pack reveal.
   useEffect(() => bus.on('card:reveal', ({ cardId }) => setRevealed((prev) => new Set(prev).add(cardId))), [bus]);
 
-  // Live stream: a Witness submission or a confirm elsewhere means refetch.
+  // Live stream: a new observation (submission-stored) or a confirm elsewhere means refetch.
   useEffect(() => source.subscribe((e) => {
     if (REFRESH_EVENTS.has(e.type)) void refresh().catch(() => undefined);
   }), [refresh]);

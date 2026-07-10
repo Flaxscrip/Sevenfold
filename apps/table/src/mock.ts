@@ -7,7 +7,7 @@
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 import type { Deck } from '@sevenfold/cardstock/deck';
 
-import type { CardFace, DataSource, PresentResult, ProofRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, DataSource, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -137,7 +137,7 @@ export const mockSource: DataSource = {
       at: now.toISOString(),
     };
   },
-  async present(scroll): Promise<PresentResult> {
+  async present(scroll): Promise<PresentResponse> {
     const id = scroll.credentialDid ?? scroll.id;
     if (spent.has(id)) return { verified: false, reason: 'already spent — single-use scroll, burned on play' };
     spent.add(id);
