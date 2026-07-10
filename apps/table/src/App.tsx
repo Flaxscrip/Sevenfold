@@ -17,9 +17,10 @@ import { deckMatches, type Deck } from '@sevenfold/cardstock/deck';
 
 import { Card } from './cards';
 import { DecksPanel } from './decks';
+import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
-import { liveSource, type CardFace, type DataSource, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { liveSource, type CardFace, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 
 type Theme = 'hearth' | 'ledger';
@@ -34,6 +35,13 @@ const SESSION_TIER = 1;
 // Events that mean "the vault or queue changed underneath us" — refetch when they arrive.
 const REFRESH_EVENTS = new Set(['triage-confirmed', 'submission-stored']);
 
+// Mark candidates the Table tracks — achievements over a saved-query kind. Small demo thresholds; the
+// Warden re-counts on claim. (A Mark is claimed, never imposed — §5.)
+const MARK_CANDIDATES: MarkCandidate[] = [
+  { markName: 'Librarian', spec: { kind: 'document' }, threshold: 3 },
+  { markName: 'Cartographer', spec: { kind: 'location' }, threshold: 2 },
+];
+
 export function App(): React.JSX.Element {
   const bus = useMemo(() => createBus(), []);
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
@@ -41,6 +49,8 @@ export function App(): React.JSX.Element {
   const [queue, setQueue] = useState<TriageItem[]>([]);
   const [decks, setDecks] = useState<Deck[]>([]);
   const [selectedDeck, setSelectedDeck] = useState<string | null>(null);
+  const [marks, setMarks] = useState<MarkStatus[]>([]);
+  const [issuedMarks, setIssuedMarks] = useState<Record<string, MarkClaimResult>>({});
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<RecallResultView | null>(null);
@@ -56,7 +66,7 @@ export function App(): React.JSX.Element {
 
   // Pull the whole surface: vault snapshot, every card's face (at the session tier), and the queue.
   const refresh = useCallback(async () => {
-    const [snap, q, dk] = await Promise.all([source.snapshot(), source.triage(), source.listDecks()]);
+    const [snap, q, dk, mk] = await Promise.all([source.snapshot(), source.triage(), source.listDecks(), source.claimableMarks(MARK_CANDIDATES)]);
     const settled = await Promise.all(
       snap.vault.map(async (item) => {
         try {
@@ -69,7 +79,18 @@ export function App(): React.JSX.Element {
     setSnapshot(snap);
     setQueue(q);
     setDecks(dk);
+    setMarks(mk);
     setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
+  }, []);
+
+  const claimMark = useCallback(async (candidate: MarkCandidate) => {
+    try {
+      const result = await source.claimMark(candidate);
+      setIssuedMarks((prev) => ({ ...prev, [candidate.markName]: result }));
+      setMarks(await source.claimableMarks(MARK_CANDIDATES));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }, []);
 
   useEffect(() => {
@@ -236,14 +257,17 @@ export function App(): React.JSX.Element {
       )}
 
       <div className="body">
-        <DecksPanel
-          decks={decks}
-          vault={snapshot?.vault ?? []}
-          selected={selectedDeck}
-          onSelect={setSelectedDeck}
-          onCreate={(d) => void createDeck(d)}
-          onDelete={(n) => void deleteDeck(n)}
-        />
+        <div className="sidebar">
+          <DecksPanel
+            decks={decks}
+            vault={snapshot?.vault ?? []}
+            selected={selectedDeck}
+            onSelect={setSelectedDeck}
+            onCreate={(d) => void createDeck(d)}
+            onDelete={(n) => void deleteDeck(n)}
+          />
+          <MarksPanel candidates={MARK_CANDIDATES} statuses={marks} issued={issuedMarks} onClaim={(c) => void claimMark(c)} />
+        </div>
 
         <main className="spread">
           {shown.map((item) => (

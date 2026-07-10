@@ -16,6 +16,12 @@ import type {
   CardFaceRequest,
   CardFaceResponse,
   ControlEvent,
+  MarkCandidate,
+  MarkClaimRequest,
+  MarkClaimResponse,
+  MarkClaimResult,
+  MarkClaimableResponse,
+  MarkStatus,
   PresentRequest,
   PresentResponse,
   ProofRecord,
@@ -32,7 +38,7 @@ import type {
 
 import type { Deck } from '@sevenfold/cardstock/deck';
 
-export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView } from '@hearthold/control-types';
+export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult } from '@hearthold/control-types';
 export type { Deck } from '@sevenfold/cardstock/deck';
 
 /**
@@ -81,6 +87,10 @@ export interface DataSource {
   forge(input: ForgeInput): Promise<ProofRecord>;
   /** Present a scroll to a verifier — verifies once, then the single-use txn refuses (the burn). */
   present(scroll: ProofRecord): Promise<PresentResponse>;
+  /** Mark progress — the Warden re-counts each candidate; `claimable` when count ≥ threshold. */
+  claimableMarks(candidates: MarkCandidate[]): Promise<MarkStatus[]>;
+  /** Claim a Mark — the Warden re-counts (never trusts a client count) and issues to the Sovereign. */
+  claimMark(candidate: MarkCandidate): Promise<MarkClaimResult>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -135,6 +145,13 @@ export const liveSource: DataSource = {
   present: async (scroll) => {
     if (!scroll.credentialDid) throw new Error('this scroll has no credential to present (it was not granted)');
     return post<PresentResponse>('/api/present', { credentialDid: scroll.credentialDid } satisfies PresentRequest);
+  },
+  claimableMarks: async (candidates) => (await post<MarkClaimableResponse>('/api/marks/claimable', { candidates })).marks,
+  claimMark: async (candidate) => {
+    // The Sovereign DID the Mark is issued to. Known at deploy time; the Warden re-counts regardless.
+    const subjectDid = import.meta.env.VITE_SOVEREIGN_DID as string | undefined;
+    if (!subjectDid) throw new Error('set VITE_SOVEREIGN_DID to claim a Mark to the Sovereign');
+    return (await post<MarkClaimResponse>('/api/marks/claim', { candidate, subjectDid } satisfies MarkClaimRequest)).result;
   },
   subscribe(onEvent) {
     const es = new EventSource(`${BASE}/api/events`);

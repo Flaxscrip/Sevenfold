@@ -7,7 +7,7 @@
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 import type { Deck } from '@sevenfold/cardstock/deck';
 
-import type { CardFace, DataSource, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -142,6 +142,18 @@ export const mockSource: DataSource = {
     if (spent.has(id)) return { verified: false, reason: 'already spent — single-use scroll, burned on play' };
     spent.add(id);
     return { verified: true };
+  },
+  async claimableMarks(candidates): Promise<MarkStatus[]> {
+    // Re-count over the current vault (grows as triage confirms) — the Warden never trusts a client count.
+    return candidates.map((c) => {
+      const count = vault.filter((v) => !c.spec.kind || v.kind === c.spec.kind).length;
+      return { markName: c.markName, count, threshold: c.threshold, claimable: count >= c.threshold };
+    });
+  },
+  async claimMark(candidate): Promise<MarkClaimResult> {
+    const count = vault.filter((v) => !candidate.spec.kind || v.kind === candidate.spec.kind).length;
+    const base = { markName: candidate.markName, count, threshold: candidate.threshold };
+    return count >= candidate.threshold ? { issued: true, ...base, credentialDid: `did:cid:mark-${candidate.markName.toLowerCase()}` } : { issued: false, ...base };
   },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.

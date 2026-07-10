@@ -118,6 +118,13 @@ sevenfold side:
   (grayed/spent); a replay is refused. Fires `query:divine`/`scroll:forge`/`scroll:burn` on the bus. The
   forge/present endpoints shipped Hearthold-side (commit `142ec65`); the Table now imports the real types
   (no more pending seam). Mock still drives the loop standalone for `dev:table`.
+- [x] Marks go production — **built + wired live** (`marks.tsx`): a Marks panel tracks candidates
+  (Librarian/document, Cartographer/location) with a re-counted progress meter via `POST
+  /api/marks/claimable`; when count ≥ threshold the Sovereign **claims** via `POST /api/marks/claim`
+  (`MarkClaimRequest`→`MarkClaimResponse`) and the Warden **re-counts + issues** (emits `mark-issued`).
+  Claimed → "✦ earned — Warden-issued". Axes-free; *never a score* (discrete credentials, not an
+  aggregate). Live claim needs `VITE_SOVEREIGN_DID` (the subject the Mark is issued to) at deploy — or a
+  small Hearthold ask to default `subjectDid` to `config.sovereignDid` server-side, like `/api/forge` does.
 
 joint (the actual exit):
 - [ ] **UC2 live:** shelf scan → triage reveal → Library deck ≥ 25 → Librarian I claimed, Warden-issued, verifiable

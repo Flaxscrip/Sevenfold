@@ -67,6 +67,14 @@ And then it **burns**. Presenting the scroll to a verifier succeeds exactly once
 
 ---
 
+## 6 · Marks — achievements as credentials, *never a score*
+
+![Confirming documents crosses a threshold; the Sovereign claims a Warden-issued Mark](img/09-mark-earned.png)
+
+Progression is collected, not scored. As the Sovereign confirms cards, the **Marks** panel tracks progress toward each achievement — *Librarian* over documents, *Cartographer* over locations. When a count crosses its threshold, the Sovereign may **claim** the Mark; the **Warden re-counts** (it never trusts a client's number) and issues a verifiable credential — *"✦ earned — Warden-issued"*. A Mark is a discrete, provable thing you hold, not a number on a leaderboard, and it is **axes-free** until the pact lands. This is *never a score* made concrete: the Warden emits credentials and predicates, never an aggregate.
+
+---
+
 ## What every element decodes to
 
 The card *is* the data; the frame *is* the metadata. Nothing is decorative:

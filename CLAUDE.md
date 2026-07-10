@@ -30,8 +30,11 @@ An npm workspace with a kernel library and a UI app:
   `query:divine`/`scroll:forge`/`scroll:burn` on the bus. **Live** against the real endpoints (`POST
   /api/recall`, `/api/forge` = `ProveRequest`→`ProveResponse`, `/api/present` = `PresentRequest`→
   `PresentResponse`; Hearthold `142ec65`). Deck + table-state persistence endpoints are still pending
-  (that seam remains mock/degraded). Note: the **Witness agent role was renamed Emissary** hearthold-side
-  (`055825a`) — `AgentIdentity.role` is now `'emissary'`; `WitnessKind` (observation kind) is unchanged.
+  (that seam remains mock/degraded). **Marks** panel (`marks.tsx`): re-counted progress toward candidates
+  (Librarian/Cartographer) via `POST /api/marks/claimable`, claim via `POST /api/marks/claim` (Warden
+  re-counts + issues, axes-free, *never a score*); live claim needs `VITE_SOVEREIGN_DID`. Note: the
+  **Witness agent role was renamed Emissary** hearthold-side (`055825a`) — `AgentIdentity.role` is now
+  `'emissary'`; `WitnessKind` (observation kind) is unchanged.
 
 Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `P0-BRIEF.md` then
 `P1-BRIEF.md`** — they are the authoritative build order; treat this file as an index into them.
