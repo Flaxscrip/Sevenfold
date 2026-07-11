@@ -29,8 +29,10 @@ An npm workspace with a kernel library and a UI app:
   single-use) → Present/Burn (verifies once, then the scroll burns; replay refused) — fires
   `query:divine`/`scroll:forge`/`scroll:burn` on the bus. **Live** against the real endpoints (`POST
   /api/recall`, `/api/forge` = `ProveRequest`→`ProveResponse`, `/api/present` = `PresentRequest`→
-  `PresentResponse`; Hearthold `142ec65`). Deck + table-state persistence endpoints are still pending
-  (that seam remains mock/degraded). **Marks** panel (`marks.tsx`): re-counted progress toward candidates
+  `PresentResponse`; Hearthold `142ec65`). **Deck + table-state persistence is client-side** (decision
+  #4 revision, 2026-07-11 — a deck is a client-side saved query; it fails the repo-boundary litmus test
+  for Hearthold, so no `/api/decks` or `/api/table-state`). The Archon-Vault multi-device version is a
+  deferred enhancement. **Marks** panel (`marks.tsx`): re-counted progress toward candidates
   (Librarian/Cartographer) via `POST /api/marks/claimable`, claim via `POST /api/marks/claim` (Warden
   re-counts + issues, axes-free, *never a score*); live claim needs `VITE_SOVEREIGN_DID`. Note: the
   **Witness agent role was renamed Emissary** hearthold-side (`055825a`) — `AgentIdentity.role` is now
@@ -98,6 +100,19 @@ boundary:
 Sevenfold consumes Hearthold **only** through its `@hearthold/*` package interface (never by reaching
 into `~/hearthold/packages/*/src` directly) — that's what makes "layers call downward only" enforced by
 tooling rather than convention, and gives third-party Composition authors the same interface we use.
+
+**The litmus test for "where does X go?" (canonical decision rule, Fable 2026-07-11):** *would a
+different UI still need it?* Face hydration, the triage queue, Mark issuance, burn enforcement, Rulesets
+— a CLI, a phone app, or a stranger's interface would all need those, so they're **Hearthold**:
+control-plane surfaces of the custodian. Veracity tiers, obsidian frames, decks, the spatial Table,
+themes — those decide what data *looks and plays like*, and only a Sevenfold client needs them, so
+they're **Sevenfold**. Concept vs. custody: Hearthold serves faces; Sevenfold decides they're cards.
+The proof the seam is real is that Hearthold has never learned what a "deck" (a client-side saved query)
+or a "veracity" tier (derived at render, never stored on `Artefact`) is. Corollary — **the custodian
+stays boring so it stays auditable-in-an-afternoon** (`decideRelease()` + the Ruleset chain are what
+earn the audit floor with reviewers/standards bodies): resist growing pretty UI hearthold-side; when a
+Hearthold demo wants beauty, point the Sevenfold Table at it. The custodian is boring; the game is
+gorgeous. That division of charisma *is* the architecture.
 **Package linking, decided 2026-07-08:** `packages/cardstock/package.json` depends on
 `"@hearthold/core": "file:/Users/flaxscrip/hearthold/packages/core"` — an absolute path, deliberately,
 since it's already machine-local-only (an npm workspace's hoisted `file:` link isn't portable either
