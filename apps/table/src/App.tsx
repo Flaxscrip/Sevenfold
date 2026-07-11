@@ -14,6 +14,7 @@ import type { WardenSnapshot } from '@hearthold/control-types';
 import { createBus } from '@sevenfold/cardstock/bus';
 
 import { deckMatches, type Deck } from '@sevenfold/cardstock/deck';
+import type { TableState } from '@sevenfold/cardstock/table-state';
 
 import { Card } from './cards';
 import { DecksPanel } from './decks';
@@ -22,8 +23,7 @@ import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
 import { liveSource, type CardFace, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
-
-type Theme = 'hearth' | 'ledger';
+import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
 const source: DataSource = (import.meta.env.VITE_DATASOURCE as string | undefined) === 'live' ? liveSource : mockSource;
 const IS_LIVE = source === liveSource;
@@ -47,8 +47,10 @@ export function App(): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
   const [faces, setFaces] = useState<Record<string, CardFace>>({});
   const [queue, setQueue] = useState<TriageItem[]>([]);
-  const [decks, setDecks] = useState<Deck[]>([]);
-  const [selectedDeck, setSelectedDeck] = useState<string | null>(null);
+  // Decks, the selected deck, and theme are client-side game-state (localStorage), not Warden data.
+  const [decks, setDecks] = useState<Deck[]>(() => loadDecks());
+  const [selectedDeck, setSelectedDeck] = useState<string | null>(() => loadTableState()?.openDecks[0] ?? null);
+  const [savedAt, setSavedAt] = useState<string | null>(() => loadTableState()?.savedAt ?? null);
   const [marks, setMarks] = useState<MarkStatus[]>([]);
   const [issuedMarks, setIssuedMarks] = useState<Record<string, MarkClaimResult>>({});
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
@@ -57,16 +59,17 @@ export function App(): React.JSX.Element {
   const [scroll, setScroll] = useState<ProofRecord | null>(null);
   const [presented, setPresented] = useState<PresentResponse | null>(null);
   const [burned, setBurned] = useState(false);
-  const [theme, setTheme] = useState<Theme>('hearth');
+  const [theme, setTheme] = useState<Theme>(() => loadTheme() ?? 'hearth');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
   }, [theme]);
 
-  // Pull the whole surface: vault snapshot, every card's face (at the session tier), and the queue.
+  // Pull the whole Warden surface: vault snapshot, every card's face (at the session tier), the queue,
+  // and Mark progress. Decks/theme/table-state are client-side, not fetched here.
   const refresh = useCallback(async () => {
-    const [snap, q, dk, mk] = await Promise.all([source.snapshot(), source.triage(), source.listDecks(), source.claimableMarks(MARK_CANDIDATES)]);
+    const [snap, q, mk] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES)]);
     const settled = await Promise.all(
       snap.vault.map(async (item) => {
         try {
@@ -78,7 +81,6 @@ export function App(): React.JSX.Element {
     );
     setSnapshot(snap);
     setQueue(q);
-    setDecks(dk);
     setMarks(mk);
     setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
   }, []);
@@ -131,24 +133,42 @@ export function App(): React.JSX.Element {
     }
   }, [queue, bus, refresh]);
 
-  const createDeck = useCallback(async (deck: Deck) => {
-    try {
-      await source.saveDeck(deck);
-      setDecks(await source.listDecks());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+  // Decks persist to browser storage (client-side game-state) — upsert by name, discrete edits.
+  const createDeck = useCallback((deck: Deck) => {
+    setDecks((prev) => {
+      const next = [...prev.filter((d) => d.name !== deck.name), deck];
+      saveDecks(next);
+      return next;
+    });
   }, []);
 
-  const deleteDeck = useCallback(async (name: string) => {
-    try {
-      await source.removeDeck(name);
-      setSelectedDeck((cur) => (cur === name ? null : cur));
-      setDecks(await source.listDecks());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+  const deleteDeck = useCallback((name: string) => {
+    setDecks((prev) => {
+      const next = prev.filter((d) => d.name !== name);
+      saveDecks(next);
+      return next;
+    });
+    setSelectedDeck((cur) => (cur === name ? null : cur));
   }, []);
+
+  const pickTheme = useCallback((t: Theme) => {
+    setTheme(t);
+    saveTheme(t);
+  }, []);
+
+  // Explicit "Save Table" gesture — a session snapshot of the arrangement (decision #8; never a
+  // per-gesture motion log). Placements await the spatial drag surface (P2); openDecks captures the
+  // open deck today.
+  const saveTable = useCallback(() => {
+    const state: TableState = {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      placements: [],
+      openDecks: selectedDeck ? [selectedDeck] : [],
+    };
+    saveTableState(state);
+    setSavedAt(state.savedAt);
+  }, [selectedDeck]);
 
   // ── Divination → Forge → Burn ─────────────────────────────────────────────
   const divine = useCallback(async () => {
@@ -209,13 +229,18 @@ export function App(): React.JSX.Element {
         <h1>
           Sevenfold <small>The Table {IS_LIVE ? '· live' : '· demo vault'}</small>
         </h1>
-        <div className="theme-toggle">
-          <button className={theme === 'hearth' ? 'active' : ''} onClick={() => setTheme('hearth')}>
-            Hearth
+        <div className="header-controls">
+          <button className="save-table" onClick={saveTable} title={savedAt ? `last saved ${new Date(savedAt).toLocaleTimeString()}` : 'not yet saved'}>
+            Save Table{savedAt ? ' ✓' : ''}
           </button>
-          <button className={theme === 'ledger' ? 'active' : ''} onClick={() => setTheme('ledger')}>
-            Ledger
-          </button>
+          <div className="theme-toggle">
+            <button className={theme === 'hearth' ? 'active' : ''} onClick={() => pickTheme('hearth')}>
+              Hearth
+            </button>
+            <button className={theme === 'ledger' ? 'active' : ''} onClick={() => pickTheme('ledger')}>
+              Ledger
+            </button>
+          </div>
         </div>
       </header>
 
@@ -263,8 +288,8 @@ export function App(): React.JSX.Element {
             vault={snapshot?.vault ?? []}
             selected={selectedDeck}
             onSelect={setSelectedDeck}
-            onCreate={(d) => void createDeck(d)}
-            onDelete={(n) => void deleteDeck(n)}
+            onCreate={createDeck}
+            onDelete={deleteDeck}
           />
           <MarksPanel candidates={MARK_CANDIDATES} statuses={marks} issued={issuedMarks} onClaim={(c) => void claimMark(c)} />
         </div>

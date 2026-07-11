@@ -36,10 +36,7 @@ import type {
   WardenSnapshot,
 } from '@hearthold/control-types';
 
-import type { Deck } from '@sevenfold/cardstock/deck';
-
 export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult } from '@hearthold/control-types';
-export type { Deck } from '@sevenfold/cardstock/deck';
 
 /**
  * The Oracle — Divination → Forge → Burn — is LIVE (Hearthold commit 142ec65):
@@ -47,23 +44,11 @@ export type { Deck } from '@sevenfold/cardstock/deck';
  *   POST /api/forge   ← ProveRequest → ProveResponse  (Signet-stepped mint; emits `scroll-forged`)
  *   POST /api/present ← PresentRequest → PresentResponse (single-use burn; emits `scroll-burned`)
  * The forge input is a `ProveRequest` subset the Table derives from a divination's citations.
+ *
+ * Note: decks + table-state are NOT here — they're client-side Sevenfold state (see `local.ts`), not
+ * a Warden concern (decision #4 revision). The DataSource is the *Warden* control plane only.
  */
 export type ForgeInput = Pick<ProveRequest, 'claim' | 'kind' | 'from' | 'to'>;
-
-/**
- * ── PENDING SEAM (deck persistence) ─────────────────────────────────────────────────────────────
- * The Warden control endpoints for decks aren't built yet (Hearthold handoff). Because decks are
- * data-plane artefacts the Warden already custodies, persistence runs Warden-side (it holds the
- * wallet + filesystem — the browser never does). Planned wire shapes:
- *   GET  /api/decks        → { decks: Deck[] }
- *   POST /api/decks        ← Deck               (upsert by name)
- *   POST /api/decks/remove ← { name: string }
- * Until they exist, `liveSource.listDecks()` degrades to [] and saves throw; the mock source is the
- * demo path. When the endpoints land, `DecksResponse` moves to `@hearthold/control-types`.
- */
-interface DecksResponse {
-  decks: Deck[];
-}
 
 export interface FaceClient {
   /** `tier` = the AuthzTier the session has satisfied (1=STANDING … 4=MULTIFACTOR); default STANDING. */
@@ -77,10 +62,6 @@ export interface DataSource {
   triage(): Promise<TriageItem[]>;
   /** Confirm a quarantined artefact at a chosen sensitivity — the human gesture IS the reveal. */
   confirmTriage(artefactId: string, sensitivity: number): Promise<TriageItem>;
-  /** Saved decks (queries + disclosure policy). Persisted Warden-side; the browser is a pure client. */
-  listDecks(): Promise<Deck[]>;
-  saveDeck(deck: Deck): Promise<void>;
-  removeDeck(name: string): Promise<void>;
   /** Divination — a free, local recall answer (machine-derived, never leaves the house). */
   divine(query: string): Promise<RecallResultView>;
   /** Forge a divination into a single-use Attestation scroll (Signet-stepped for MEDIUM+). */
@@ -130,16 +111,6 @@ export const liveSource: DataSource = {
   triage: async () => (await get<TriageQueueResponse>('/api/triage')).queue,
   confirmTriage: async (artefactId, sensitivity) =>
     (await post<TriageConfirmResponse>('/api/triage/confirm', { artefactId, sensitivity } satisfies TriageConfirmRequest)).item,
-  async listDecks() {
-    // Endpoint pending (see PENDING SEAM) — degrade to no decks rather than erroring the whole Table.
-    try {
-      return (await get<DecksResponse>('/api/decks')).decks;
-    } catch {
-      return [];
-    }
-  },
-  saveDeck: async (deck) => void (await post<unknown>('/api/decks', deck)),
-  removeDeck: async (name) => void (await post<unknown>('/api/decks/remove', { name })),
   divine: async (query) => (await post<RecallResponse>('/api/recall', { query })).result,
   forge: async (input) => (await post<ProveResponse>('/api/forge', input satisfies ForgeInput)).proof,
   present: async (scroll) => {

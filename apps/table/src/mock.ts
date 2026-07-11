@@ -5,7 +5,6 @@
  * the real endpoints: face granted iff `sensitivity <= tier`; faces are base64, as `CardFace` specifies.
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
-import type { Deck } from '@sevenfold/cardstock/deck';
 
 import type { CardFace, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
 
@@ -36,12 +35,6 @@ const vault: VaultItem[] = [
 
 // Scrolls that have been presented once — a single-use txn refuses any replay (the burn).
 const spent = new Set<string>();
-
-// Saved decks (numeric sensitivity + string mode are assignable to the branded types directly).
-const decks: Deck[] = [
-  { name: 'Library', spec: { kind: 'document' }, policy: { maxSensitivity: 1, defaultMode: 'ATTESTATION' } },
-  { name: 'Travels 2026', spec: { kind: 'location', from: '2026-01-01', to: '2026-12-31' }, policy: { maxSensitivity: 2, defaultMode: 'SELECTIVE' } },
-];
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
@@ -87,18 +80,6 @@ export const mockSource: DataSource = {
     if (!item) throw new Error(`not in triage queue: ${artefactId}`);
     vault.push({ id: item.artefactId, kind: item.kind, sensitivity, sensitivityName: nameOf(sensitivity), observedAt: item.observedAt });
     return item;
-  },
-  async listDecks(): Promise<Deck[]> {
-    return decks.map((d) => ({ ...d }));
-  },
-  async saveDeck(deck): Promise<void> {
-    const idx = decks.findIndex((d) => d.name === deck.name);
-    if (idx >= 0) decks[idx] = deck;
-    else decks.push(deck);
-  },
-  async removeDeck(name): Promise<void> {
-    const idx = decks.findIndex((d) => d.name === name);
-    if (idx >= 0) decks.splice(idx, 1);
   },
   async divine(query): Promise<RecallResultView> {
     const citations = vault
