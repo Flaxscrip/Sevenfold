@@ -21,6 +21,14 @@
      NEVER gates release (Fable spec §5); the Warden's session isolation is the real boundary. */
   --scope-shared: #0f9e94;
   --scope-private: #a03d6f;
+
+  /* Lattice (P2 shell) — the Sovereign's Spellweb. Semantic STATE tokens (lit / unlit / apex): a
+     theme restyles the board's surface (Hearth starfield vs Ledger node-graph) but never remaps
+     these. Hues distinct from sensitivity / veracity / scope so the constellation reads on its own. */
+  --lat-lit: #7fd8ff;
+  --lat-unlit: #47415a;
+  --lat-apex: #ff6ad5;
+  --lat-edge: #3a2f4a;
 }
 
 body.theme-hearth {

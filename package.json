@@ -18,7 +18,8 @@
     "e2e:veracity": "npm run build && node --experimental-strip-types scripts/e2e-veracity.ts",
     "e2e:deck": "npm run build && node --experimental-strip-types scripts/e2e-deck.ts",
     "e2e:table-state": "npm run build && node --experimental-strip-types scripts/e2e-table-state.ts",
-    "e2e": "npm run e2e:veracity && npm run e2e:deck"
+    "e2e:lattice": "npm run build && node --experimental-strip-types scripts/e2e-lattice.ts",
+    "e2e": "npm run e2e:veracity && npm run e2e:deck && npm run e2e:lattice"
   },
   "engines": {
     "node": ">=22"

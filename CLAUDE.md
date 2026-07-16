@@ -46,9 +46,11 @@ Both link `@hearthold/*` via local `file:` links (see Package linking). **Read `
 cardstock is consumed from two worlds: Node (e2e scripts, a future backend) and the **browser**
 (`apps/table`). `deck-store.ts` (`node:fs`, the `DeckStore`) and `table-state.ts` (Keymaster vault I/O)
 are **Node-only**; `veracity.ts`, `deck.ts` (the pure `Deck` type + `deckMatches`/`deckMeters`),
-`events.ts`, `bus.ts` are **browser-safe**. This is enforced by **subpath exports** in
+`events.ts`, `bus.ts`, `lattice.ts` (the Q₆ Spellweb geometry + progression logic — P2 shell) are
+**browser-safe**. This is enforced by **subpath exports** in
 `packages/cardstock/package.json` (`sideEffects: false` + `./veracity`, `./deck`, `./deck-store`,
-`./bus`, …): the browser imports the pure subpaths (`/veracity`, `/deck`, `/bus`) only, never the `.`
+`./bus`, `./lattice`, …): the browser imports the pure subpaths (`/veracity`, `/deck`, `/bus`,
+`/lattice`) only, never the `.`
 barrel or `/deck-store` (which pull `node:fs`). `veracity.ts`/`deck.ts` keep only **type** imports of
 `@hearthold/core` (e.g. SEALED compared as the numeric `4`) so no core runtime — and thus no
 `node:crypto`/`@didcid` — enters the browser bundle. If you add a Node-only dependency to cardstock,
@@ -67,6 +69,7 @@ npm run test:table    # vitest — theme token-contract / G1 invariance + two-se
 npm run e2e           # pure tests only, in sequence (veracity + deck) — no node needed
 npm run e2e:veracity     # V1–V11 test vectors for veracityOf()/displayVeracity() — pure, no node needed
 npm run e2e:deck         # decks.json round-trip against a temp dir — pure filesystem, no node needed
+npm run e2e:lattice      # L1–L17 Q₆ geometry + progression + never-a-score vectors — pure, no node needed
 npm run e2e:table-state  # TableState round-trip through a real Archon Vault — needs the Archon node
 ```
 

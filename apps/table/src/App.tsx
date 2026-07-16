@@ -16,8 +16,11 @@ import { createBus } from '@sevenfold/cardstock/bus';
 import { deckMatches, type Deck } from '@sevenfold/cardstock/deck';
 import type { TableState } from '@sevenfold/cardstock/table-state';
 
+import { mockAxesSource } from '@sevenfold/cardstock/lattice';
+
 import { Card } from './cards';
 import { DecksPanel } from './decks';
+import { LatticePanel } from './lattice';
 import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
@@ -44,6 +47,9 @@ const MARK_CANDIDATES: MarkCandidate[] = [
 
 export function App(): React.JSX.Element {
   const bus = useMemo(() => createBus(), []);
+  // The Lattice's pact-gated seam (which vertex a card lights) — mock today; swap when the axes pact
+  // lands, nothing else changes (Lattice-shell spec §2/§7). Local-only: no vertex ever leaves the app.
+  const axes = useMemo(() => mockAxesSource(), []);
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
   const [faces, setFaces] = useState<Record<string, CardFace>>({});
   const [queue, setQueue] = useState<TriageItem[]>([]);
@@ -217,6 +223,18 @@ export function App(): React.JSX.Element {
   const activeDeck = decks.find((d) => d.name === selectedDeck) ?? null;
   const shown = snapshot ? (activeDeck ? snapshot.vault.filter((v) => deckMatches(activeDeck.spec, v)) : snapshot.vault) : [];
 
+  // The Lattice reads the whole collection's card ids (refs only — never faces). Vertices freshly lit
+  // THIS session (via `card:reveal`) drive the ignite pulse — the reveal's second audience.
+  const cardRefs = useMemo(() => snapshot?.vault.map((v) => v.id) ?? [], [snapshot]);
+  const ignited = useMemo(() => {
+    const s = new Set<number>();
+    for (const id of revealed) {
+      const v = axes.vertexOf(id);
+      if (v !== null) s.add(v);
+    }
+    return s;
+  }, [revealed, axes]);
+
   return (
     <div className="app">
       <header>
@@ -286,6 +304,7 @@ export function App(): React.JSX.Element {
             onDelete={deleteDeck}
           />
           <MarksPanel candidates={MARK_CANDIDATES} statuses={marks} issued={issuedMarks} onClaim={(c) => void claimMark(c)} />
+          <LatticePanel cardRefs={cardRefs} axes={axes} ignited={ignited} />
         </div>
 
         <main className="spread">

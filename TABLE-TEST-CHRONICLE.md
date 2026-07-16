@@ -163,6 +163,44 @@ calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/pre
 - [x] Test chronicle + hearthold ask-list filed *(this document)*
 - [x] **P1 declared complete** (2026-07-16, `P1-BRIEF.md`) — original joint exits UC1 + UC2 met live; the family model (per-Sovereign Table, scope badges, `scope` token, family smoke) is tracked as **P1.5**, gated on the session-aware control API
 
+## P2 — the Lattice shell (built 2026-07-16, ahead of the axes pact)
+
+Built to **Fable's `Sevenfold-Lattice-shell-spec.md`** — the safe half of P2, with the pact-dependent
+10% fenced behind one seam (spec §2). The Sovereign's Personal Spellweb as a **local self-rendering**
+that discloses nothing (spec §0) — which is precisely why it's safe to build before the pact.
+
+- [x] **The `AxesSource` seam + `mockAxesSource()`** (`@provisional`, deterministic FNV hash → 0..63).
+  The ONE pact-gated input (which vertex a card lights, = A1+A2). When the pact lands **only this seam
+  changes** (spec §7) — the exact mock→live cutover that worked for the Table's DataSource.
+- [x] **The constellation** — 64 vertices of the Q₆ lattice, popcount strata, 192 hamming-1 edges,
+  **reusing the Sigil-Rite / Star geometry verbatim** (`r = s===0?0:38+s·43`, one geometry three uses).
+  Lit/unlit is a pure function of the `AxesSource`.
+- [x] **Vertex-ignite on `card:reveal`** — a confirmed card's vertex pulses (the reveal's *second*
+  audience), driven off the bus the Table already emits. No new event name (the nine are binding).
+- [x] **"N/64 lit" readout** — the enumerable count of distinct vertices touched; the ONLY aggregate
+  the Lattice emits (spec §5).
+- [x] **Lattice Marks** — Lattice Walker (≥32 lit) + Apex (63 lit) readiness off the constellation
+  state. *Interpretation flagged for Fable:* the shell shows **readiness** only; actual claim→issue
+  routes through the existing Warden Mark path **when real axes land** (the Warden can't re-count
+  vertex-Marks off mock axes without fabricating) — same "awaiting-pact" cap as the City Key seal.
+- [x] **City Key forge — local ceremony only** (spec §3). When the six single-axis vertices + apex are
+  all lit, the forge lights; clicking blazes the constellation and shows **"forge-ready — awaiting the
+  City Key pact."** Render the ritual, **never emit the key** (κ/seal/registration are A4/A5).
+- [x] **Theme tokens + theme-invariance extended** — `--lat-lit/-unlit/-apex/-edge` in `:root`
+  (distinct from every sensitivity/veracity/scope value); the SEMANTIC set in the token-contract test
+  now covers them (remap/hide → fail).
+- [x] **`never a score` — asserted like G1** (spec §5): `e2e:lattice` L15–L17 prove the module exports
+  no aggregate-scalar / profile / full-vector getter; progression is an enumerable `Set`; the only
+  number is the bounded N/64 count. The render test re-asserts no `score`/`rank`/`profile` in the panel.
+- [x] **No axes/vertex/key leaves the house** (spec §0/§8) — grep-asserted: `warden.ts` (the sole
+  network egress) names no vertex/axes/key; no bus `emit` carries one; `lattice.tsx` has no
+  fetch/subscribe/emit egress at all. Pure local render.
+- **Proofs:** `npm run e2e:lattice` (L1–L17, in the `e2e` aggregate) + `npm run test:table`
+  (`lattice.test.tsx`, 5 vectors) — **18 table tests pass; browser bundle still `node:*`-free.**
+- **Deferred to the pact (NOT built, spec §4):** real axes assignment (seam stays mock), any
+  per-vertex disclosure via `decideRelease()` (A3 — the pact's egress, not the shell's), κ/seal/
+  registration (A4/A5), guild constellations (P5).
+
 ## Sharpened hearthold ask (from the live run)
 
 Ask #1 is bigger than "expose the session DID": the **localhost control API must become session-aware** —

@@ -128,7 +128,7 @@ describe('tokens.css contract', () => {
   const hearth = vars(block('body\\.theme-hearth'));
   const ledger = vars(block('body\\.theme-ledger'));
 
-  const SEMANTIC = ['sens-public', 'sens-low', 'sens-medium', 'sens-high', 'sens-sealed', 'ver-common', 'ver-uncommon', 'ver-rare', 'ver-mythic', 'scope-shared', 'scope-private'];
+  const SEMANTIC = ['sens-public', 'sens-low', 'sens-medium', 'sens-high', 'sens-sealed', 'ver-common', 'ver-uncommon', 'ver-rare', 'ver-mythic', 'scope-shared', 'scope-private', 'lat-lit', 'lat-unlit', 'lat-apex', 'lat-edge'];
 
   test('semantic tokens live in :root — a theme cannot remap them', () => {
     for (const t of SEMANTIC) {

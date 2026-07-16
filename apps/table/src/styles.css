@@ -68,6 +68,32 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .mark-earned { font-size: 10px; color: var(--accent); letter-spacing: 0.04em; }
 .mark-locked { font-size: 9px; color: var(--ink-dim); }
 
+/* ── The Lattice (P2 shell) — the Personal Spellweb constellation ───────────── */
+.lattice { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.lattice-head { display: flex; justify-content: space-between; align-items: baseline; }
+.lattice-head h2 { font-family: var(--font-display); font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-dim); margin: 0; }
+.lat-count { font-size: 10px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.lat-web { width: 100%; height: auto; border: 1px solid var(--deck-edge); border-radius: 10px; background: var(--card-face-bg); }
+.lat-web.blaze { animation: lat-blaze 1.4s ease-out; }
+.lat-edge { stroke: var(--lat-edge); stroke-width: 0.6; stroke-opacity: 0.35; }
+.lat-edge.on { stroke: var(--lat-lit); stroke-opacity: 0.55; stroke-width: 1; }
+.lat-v { transition: fill 0.4s ease; }
+.lat-v.unlit { fill: var(--lat-unlit); }
+.lat-v.lit { fill: var(--lat-lit); }
+.lat-v.apex.lit { fill: var(--lat-apex); }
+.lat-v.apex { stroke: var(--lat-apex); stroke-width: 1; stroke-opacity: 0.6; }
+.lat-v.ignite { animation: lat-ignite 0.9s ease-out; }
+.lat-marks { display: flex; flex-direction: column; gap: 3px; }
+.lat-mark { font-size: 10px; color: var(--ink-dim); letter-spacing: 0.03em; }
+.lat-mark.ready { color: var(--lat-lit); font-weight: 600; }
+.lat-forge { width: 100%; background: none; border: 1px solid var(--deck-edge); color: var(--ink-dim); border-radius: 12px; padding: 6px; cursor: pointer; font-size: 11px; }
+.lat-forge.ready { border-color: var(--lat-apex); color: var(--lat-apex); }
+.lat-forge:disabled { cursor: default; }
+.lat-ceremony { font-size: 10px; line-height: 1.4; color: var(--ink-dim); border: 1px dashed var(--lat-apex); border-radius: 8px; padding: 7px 9px; }
+.lat-ceremony em { color: var(--lat-apex); font-style: normal; }
+@keyframes lat-ignite { 0% { r: 6; filter: brightness(2.4); } 60% { r: 11; } 100% { r: 6; filter: brightness(1); } }
+@keyframes lat-blaze { 0% { filter: brightness(1); } 40% { filter: brightness(1.8) saturate(1.4); } 100% { filter: brightness(1); } }
+
 .card {
   width: 190px; border-radius: var(--card-radius); position: relative;
   background: var(--card-bg); border: 2px solid transparent;
