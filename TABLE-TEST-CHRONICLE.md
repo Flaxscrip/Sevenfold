@@ -103,10 +103,17 @@ calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/pre
   Warden at `:4310`, cross-origin, no CORS block). Captured (`reports/p1-table-mvp/img/live-*.png`):
   the real vault renders as cards with the **live Ollama classifier's own triage reasons**; the **face
   ladder + G1 hold live** (MEDIUM location obsidian, LOW/PUBLIC faces hydrated with real content incl.
-  UTF-8 titles); **Marks Librarian 3/3 → claimable**; and **Divination** returned a *machine-derived,
-  honest* answer — asked for "lunch yesterday" (July 15) against July-16 data, it **refused to fabricate**
+  UTF-8 titles); **Marks Librarian 3/3 → claimable**; and **Divination** was demonstrated *machine-derived
+  and honest* — asked for "lunch yesterday" (July 15) against July-16 data, it **refused to fabricate**
   ("no lunch entry exists for July 15th"), citing 5 observations. The UI integration matches the
   endpoint contract exactly; no refusal ever rendered as an error.
+  - **The full UC1 crafting ladder, in the game (with real 2FA):** a date-matched Divination —
+    *"You had lunch at Chez Nous on Rue Vivienne"* — was **forged from the UI**, the Forge click sent the
+    Signet step-up (MEDIUM evidence), the **Sovereign approved (~15s)**, and the minted **Attestation
+    scroll** rendered `WITNESSED` with a real evidence-graph Merkle root (`e62260…856a4b8`), `single-use`,
+    `valid until 11:23:14 AM`. **Presented once → verified; presented again → refused, and the scroll
+    visibly burned** (grayed / *"single-use scroll already spent (burned)"*). Divine → Forge → 2FA →
+    present → burn, entirely through the card game against the live Warden.
 
 - [ ] **Family smoke (new)** — **blocked on a control-plane change, not just fixtures.** Investigation:
   the KB-spaces machinery *is* shipped (`warden kb-spaces enable`, `kb-grant`, `PartitionStore`,
