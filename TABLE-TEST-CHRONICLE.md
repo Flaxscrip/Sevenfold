@@ -72,18 +72,56 @@ publish `scope`:
 - **Contribute path:** if the Table ever writes to a KB, `scope` defaults `private`; shared requires a
   deliberate toggle (mirror the portal). Never auto-promote.
 
-## Live exits — ⏳ pending the local Warden (`:4310` down at time of writing)
+## Live exits — ✅ BOTH CLOSED on the real Warden `:4310` (2026-07-16)
 
-- [ ] **UC2 live:** documents → triage reveal (G1) → Librarian claimable → claimed, Warden re-counts + issues → "✦ earned" (with the issued Mark DID)
-- [ ] **UC1 live:** locations → lunch Divination (citations; *scope badges once ask #3 lands*) → forge → present once → replay refused, scroll burns
-- [ ] **Family smoke (new):** two member Sovereigns on one spaces-enabled local Warden — assert spread / triage / citations differ per session and **no cross-member card or face ever renders** (G-grade: a leak here is a disclosure bug). Fixtures `HEARTHOLD_REGISTRY=local`.
-- [ ] Refusals-rendered-as-errors audit (each is a bug), timings, evidence captured
+Dedicated Sevenfold Warden (`~/.hearthold-sevenfold/warden`, DID `…av5pe7…`), live Ollama qwen3:8b
+classifier, 5 seeded artefacts. Driven via the live control endpoints — the exact ones the Table
+calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/present`, `/api/triage`,
+`/api/marks/*`).
+
+- [x] **Face hydration + the ladder (G1), live.** PUBLIC/LOW faces hydrate at STANDING (real content:
+  "Dune — Frank Herbert", "arrived at the office"); the **MEDIUM location refuses** — *"insufficient
+  authorization: tier 1 cannot clear sensitivity 2"* → obsidian, not an error. Refusal-renders-as-obsidian
+  holds; `decideRelease()` enforced server-side.
+- [x] **UC1 live:** Divination (real RAG) answered *"You had lunch at Chez Nous on Rue Vivienne"*,
+  machine-derived, 5 citations. Forged over the 2 witnessed location obs → **the MEDIUM evidence
+  triggered a Signet step-up**; the Warden authored the reason (*"Disclose … backed by 2 witnessed
+  location observation(s)"* — never the agent's words) and the **Sovereign approved at the Signet (PIN,
+  level 1)**. Minted scroll: `status: granted`, **`approved: true`**, `trustClass: witnessed`,
+  `validUntil` ~10 min, credential `did:cid:bagaaieraegesztr4eyrw3y…`. **Presented once → verified;
+  presented again → refused** (*"single-use scroll already spent (burned)"*). Scroll burns; deck remains.
+- [x] **UC2 live:** born-obsidian triage queue (5 quarantined) → confirm a document (queue 5→4, PUBLIC
+  revealed) → **Librarian re-counted 3/3 by the Warden → claimable → claimed**; Warden re-counts and
+  **issues the Mark credential** `did:cid:bagaaieramgijby44…` to the Sovereign. Axes-free; never a score.
+- [x] **The headline: AI-agent-requests → human-approves-at-2FA, proven.** I (the agent) requested a
+  MEDIUM disclosure; the Warden could *assemble* the evidence but could **not release it without the
+  Sovereign's proof-of-human key**. That control/data-plane split is PVM, live. (Coordination note: the
+  180s step-up window is tight for a human tap — two earlier windows lapsed before the third landed; the
+  ceremony itself was never in doubt, the Signet history showed approve + deny both working.)
+
+- [ ] **Family smoke (new)** — **blocked on a control-plane change, not just fixtures.** Investigation:
+  the KB-spaces machinery *is* shipped (`warden kb-spaces enable`, `kb-grant`, `PartitionStore`,
+  `provisionMemberPartition`; the doc header "design" is stale). But the **localhost control API is
+  single-Sovereign** (`/api/snapshot`, `/api/recall` run as `config.sovereignDid` — no per-caller session
+  DID). So "log into the Table as each member" needs the control API to accept/scope to a **session
+  Sovereign identity** — that's ask #1 *plus* a login-as-member path, bigger than "expose the DID." Until
+  then the Table can't exercise two members. **Mitigation:** the Table-side isolation invariant (it
+  renders only the session's visible set and never merges/caches across sessions) is testable now against
+  a mock two-session source — recommend building that to lock the G-grade property while the control-plane
+  session work lands.
 
 ## Deliverable status (brief §4)
 
 - [~] Table updated for session-derived Sovereign + citation scope badges + `scope` token — **blocked on asks #1–3** (semantics proposed above; implementation is a clean one-pass once the shapes publish)
-- [ ] UC2 live exit — pending Warden
-- [ ] UC1 live exit — pending Warden
-- [ ] Family smoke test — pending Warden (spaces-enabled KB + two members)
+- [x] **UC2 live exit** ✅ — Librarian Mark issued, Warden re-counted 3/3; Mark DID `…mgijby44…`
+- [x] **UC1 live exit** ✅ — 2FA-approved scroll (`approved:true`), presented once, **replay refused / burned**; credential `…egesztr…`
+- [ ] Family smoke test — **blocked on control-plane session support** (single-Sovereign control API); mock isolation test recommended in the interim
 - [x] Test chronicle + hearthold ask-list filed *(this document)*
-- [ ] P1 declared complete in `P1-BRIEF.md` — after the live exits + family smoke
+- [~] P1 declared complete — **the original P1 joint exits (UC1 + UC2) are met live**; the family smoke is a *new* addition (Fable 07-15) gated on the control-plane session work, so P1-proper can be declared done with the family smoke tracked as P1.5
+
+## Sharpened hearthold ask (from the live run)
+
+Ask #1 is bigger than "expose the session DID": the **localhost control API must become session-aware** —
+accept a caller/session Sovereign identity and compute every visible set (snapshot, faces, triage, recall,
+marks) from it, so the Table can act *as* a specific member. Without it there is no per-Sovereign Table and
+no family smoke. (The one-line marks `subjectDid` default is subsumed by this.)

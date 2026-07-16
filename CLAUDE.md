@@ -61,7 +61,7 @@ put it behind its own subpath; never let the browser reach it. Verify with
 npm install           # resolves @hearthold/core + @hearthold/control-types file: links — build ~/hearthold first
 npm run build         # tsc --build across packages (cardstock); the app builds via vite separately
 npm run clean         # tsc --build --clean
-npm run dev:table     # build cardstock, then vite dev the Table at http://localhost:5174 (mock vault)
+npm run dev:table     # build cardstock, then vite dev the Table at http://localhost:5175 (mock vault)
 npm run build:table   # build cardstock, then vite production build of the Table (also the browser-leak check)
 npm run test:table    # vitest — the Table's component tests (theme token-contract / G1 invariance)
 npm run e2e           # pure tests only, in sequence (veracity + deck) — no node needed
