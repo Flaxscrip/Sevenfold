@@ -86,8 +86,14 @@ export function Card({ item, face, revealing }: { item: VaultItem; face?: CardFa
         )}
 
         <div className="foot">
-          {/* Veracity badge suppressed on sealed cards (G1). Royal marker omitted — always false in P1. */}
-          {!sealed && <span className={`badge b-${display.tier}`}>{display.tier}</span>}
+          <span className="foot-tags">
+            {/* Veracity badge suppressed on sealed cards (G1). Royal marker omitted — always false in P1. */}
+            {!sealed && <span className={`badge b-${display.tier}`}>{display.tier}</span>}
+            {/* scope (partition origin, shared/private) — plumbed from VaultItem.scope (Phase 0).
+                Provisional text tag; the `scope` semantic token's visual awaits Fable's countersign.
+                Suppressed on obsidian (G1-conservative) until the G1×scope interaction is spec'd. */}
+            {!sealed && item.scope && <span className={`scope-tag scope-${item.scope}`}>{item.scope}</span>}
+          </span>
           <span className={`seal ${sealed ? '' : 'ok'}`} title="Warden seal" />
         </div>
 

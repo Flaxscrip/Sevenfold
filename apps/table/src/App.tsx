@@ -21,7 +21,7 @@ import { DecksPanel } from './decks';
 import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
-import { liveSource, type CardFace, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { liveSource, loadFaces, type CardFace, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -70,19 +70,13 @@ export function App(): React.JSX.Element {
   // and Mark progress. Decks/theme/table-state are client-side, not fetched here.
   const refresh = useCallback(async () => {
     const [snap, q, mk] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES)]);
-    const settled = await Promise.all(
-      snap.vault.map(async (item) => {
-        try {
-          return [item.id, await source.faces.getCardFace(item.id, SESSION_TIER)] as const;
-        } catch {
-          return null; // unknown artefact / unseal error → absent face → obsidian, never a crash
-        }
-      }),
-    );
+    // Faces rebuilt fresh from THIS snapshot's visible set — a session change leaves no prior-member
+    // residue (the whole map is replaced).
+    const faceMap = await loadFaces(source.faces, snap.vault, SESSION_TIER);
     setSnapshot(snap);
     setQueue(q);
     setMarks(mk);
-    setFaces(Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null)));
+    setFaces(faceMap);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {

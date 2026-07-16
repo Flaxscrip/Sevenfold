@@ -105,14 +105,26 @@ calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/pre
   single-Sovereign** (`/api/snapshot`, `/api/recall` run as `config.sovereignDid` — no per-caller session
   DID). So "log into the Table as each member" needs the control API to accept/scope to a **session
   Sovereign identity** — that's ask #1 *plus* a login-as-member path, bigger than "expose the DID." Until
-  then the Table can't exercise two members. **Mitigation:** the Table-side isolation invariant (it
-  renders only the session's visible set and never merges/caches across sessions) is testable now against
-  a mock two-session source — recommend building that to lock the G-grade property while the control-plane
-  session work lands.
+  then the Table can't exercise two members over the live API.
+  - [x] **Table-side isolation locked (mock), 2026-07-16.** `session.ts` (a mock two-session household
+    source: shared ∪ per-member private, computed like the server will) + `isolation.test.ts` (5 vitest
+    assertions): each session sees only shared ∪ its own private (never another member's), the snapshot
+    carries `sessionDid`, a cross-member face is refused (obsidian, never content), switching sessions
+    **rebuilds faces with zero residue** from the prior member (`loadFaces` extracted from the App so the
+    test exercises the real code path), and recall citations are session-scoped with partition origin.
+    **Mutation-proven** (a leak in `visibleTo` fails 3 assertions). The real server boundary is still
+    hearthold's; this locks that the Table never *widens* it.
+  - [ ] **Live two-member smoke** — still needs the session-aware control API (Phase 2/3 of the plan).
 
 ## Deliverable status (brief §4)
 
-- [~] Table updated for session-derived Sovereign + citation scope badges + `scope` token — **blocked on asks #1–3** (semantics proposed above; implementation is a clean one-pass once the shapes publish)
+- [~] Table updated for session-derived Sovereign + citation scope badges + `scope` token — **Phase 0
+  landed the shapes** (`VaultItem.scope`, `RecallCitationView.scope`, `WardenStatus.sessionDid`, all
+  optional). **Done now:** `scope` **plumbed** through the Card + Divination citations (provisional
+  text tag, G1-conservative — suppressed on obsidian) and the mock **isolation test** (above). **Pending:**
+  the `scope` semantic **token visual** (colour/glyph, `:root`/both-theme discipline, theme-invariance
+  mutation extension) — awaits Fable's countersign, which the plan bundles with the *guardianship*
+  rendering spec (Phase 5). Session-derived Sovereign (drop `VITE_SOVEREIGN_DID`) awaits the session API.
 - [x] **UC2 live exit** ✅ — Librarian Mark issued, Warden re-counted 3/3; Mark DID `…mgijby44…`
 - [x] **UC1 live exit** ✅ — 2FA-approved scroll (`approved:true`), presented once, **replay refused / burned**; credential `…egesztr…`
 - [ ] Family smoke test — **blocked on control-plane session support** (single-Sovereign control API); mock isolation test recommended in the interim

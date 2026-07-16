@@ -97,6 +97,10 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .obsidian-mark { color: #4a4458; font-size: 22px; }
 
 .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.foot-tags { display: flex; align-items: center; gap: 5px; }
+/* scope (partition origin) — PROVISIONAL, neutral. The `scope` semantic token's colour/glyph + its
+   :root/both-theme discipline + the theme-invariance mutation extension land with Fable's countersign. */
+.scope-tag { font-size: 8px; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid var(--ink-dim); border-radius: 7px; padding: 1px 5px; color: var(--ink-dim); }
 .badge { font-size: 9px; padding: 2px 7px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
 .b-common { background: var(--ver-common); color: #111; }
 .b-uncommon { background: var(--ver-uncommon); color: #111; }

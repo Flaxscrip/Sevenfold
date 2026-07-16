@@ -33,6 +33,7 @@ import type {
   TriageConfirmResponse,
   TriageItem,
   TriageQueueResponse,
+  VaultItem,
   WardenSnapshot,
 } from '@hearthold/control-types';
 
@@ -74,6 +75,25 @@ export interface DataSource {
   claimMark(candidate: MarkCandidate): Promise<MarkClaimResult>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
+}
+
+/**
+ * Hydrate every card's face for a vault, keyed by artefactId. Returns a FRESH map — the Table replaces
+ * its face state with this on each refresh, so a session change (a different visible set) leaves no
+ * residue from the prior member. Faces live only in the returned map / React state — never persisted
+ * (G2). A per-face throw (unknown/unseal) drops that entry → obsidian, never a crash.
+ */
+export async function loadFaces(faces: FaceClient, vault: readonly VaultItem[], tier: number): Promise<Record<string, CardFace>> {
+  const settled = await Promise.all(
+    vault.map(async (item) => {
+      try {
+        return [item.id, await faces.getCardFace(item.id, tier)] as const;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return Object.fromEntries(settled.filter((e): e is [string, CardFace] => e !== null));
 }
 
 const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http://127.0.0.1:4310';

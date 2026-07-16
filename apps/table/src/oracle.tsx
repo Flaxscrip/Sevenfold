@@ -23,6 +23,9 @@ export function DivinationCard({ draft, onForge }: { draft: RecallResultView; on
             {draft.citations.map((c) => (
               <li key={c.artefactId}>
                 {c.kind} · {c.observedAt.slice(0, 10)} · {c.score.toFixed(2)}
+                {/* citation partition origin — plumbed from RecallCitationView.scope (Phase 0).
+                    Provisional badge; final visual with the `scope` token (Fable's spec). */}
+                {c.scope && <span className={`scope-tag scope-${c.scope}`}> {c.scope}</span>}
               </li>
             ))}
           </ul>
