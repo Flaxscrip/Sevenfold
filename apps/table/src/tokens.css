@@ -15,6 +15,12 @@
   --ver-uncommon: #b08d57;
   --ver-rare: #c0c8d8;
   --ver-mythic: linear-gradient(135deg, #ffd700, #ff8c00, #ffd700, #fff2a8, #ffd700);
+
+  /* scope (partition of origin — shared/private). A third, independent axis: hues distinct from
+     every sensitivity and veracity value so all three read at once. Informational only — the token
+     NEVER gates release (Fable spec §5); the Warden's session isolation is the real boundary. */
+  --scope-shared: #0f9e94;
+  --scope-private: #a03d6f;
 }
 
 body.theme-hearth {

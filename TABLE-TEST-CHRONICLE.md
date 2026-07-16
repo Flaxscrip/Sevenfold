@@ -130,17 +130,33 @@ calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/pre
     test exercises the real code path), and recall citations are session-scoped with partition origin.
     **Mutation-proven** (a leak in `visibleTo` fails 3 assertions). The real server boundary is still
     hearthold's; this locks that the Table never *widens* it.
-  - [ ] **Live two-member smoke** — still needs the session-aware control API (Phase 2/3 of the plan).
+  - [~] **Live two-member smoke** — **now unblocked (2026-07-16):** hearthold **Phase 3 shipped the
+    session-aware control API**. Next: wire session-login in the Table (act *as* a member), drop
+    `VITE_SOVEREIGN_DID`, and run two members against the real Warden — the live counterpart to the
+    mock isolation lock above. (Cross-repo note for Phase 4: Fable flags that a *removed* member's
+    already-unwrapped session key must be **zeroized on removal, not at TTL** — hearthold's Phase 4
+    admit/remove checklist + an amendment-rule e2e where access-widening into a member's private scope
+    **fails closed without that member's signature**; the Adversary-A defense. Hearthold-side, tracked.)
 
 ## Deliverable status (brief §4)
 
-- [~] Table updated for session-derived Sovereign + citation scope badges + `scope` token — **Phase 0
-  landed the shapes** (`VaultItem.scope`, `RecallCitationView.scope`, `WardenStatus.sessionDid`, all
-  optional). **Done now:** `scope` **plumbed** through the Card + Divination citations (provisional
-  text tag, G1-conservative — suppressed on obsidian) and the mock **isolation test** (above). **Pending:**
-  the `scope` semantic **token visual** (colour/glyph, `:root`/both-theme discipline, theme-invariance
-  mutation extension) — awaits Fable's countersign, which the plan bundles with the *guardianship*
-  rendering spec (Phase 5). Session-derived Sovereign (drop `VITE_SOVEREIGN_DID`) awaits the session API.
+- [x] **`scope` token — shipped 2026-07-16** (Fable countersign `Sevenfold-scope-token-spec.md`). A
+  third, independent frame axis beside sensitivity/veracity: `--scope-shared`/`--scope-private` hues in
+  `:root` (distinct from every sensitivity/veracity value), rendered as **icon + text, never colour
+  alone** (`ScopeTag`, glyph aria-hidden + word). Bound on the Card frame (`VaultItem.scope`) and
+  Divination citations (`RecallCitationView.scope`). **G1 exemption honoured (spec §4):** scope now
+  renders **even on an obsidian/SEALED card** — it's an ownership fact the viewer already holds, leaks
+  nothing about hidden content — replacing the earlier G1-conservative suppression. **Informational
+  only (§5):** no client release/access path reads scope (grep-asserted; only render + the mock
+  server's visible-set). Theme-invariance test extended (`+scope-shared/-private` in the `:root`
+  SEMANTIC set; `scopeTag` in the markup-invariance snapshot; a G1-exemption vector; an icon+text
+  vector) — **13 tests pass**, browser bundle still `node:*`-free. *Deferred, correctly separate:* the
+  `guardianship`/`watched` token is a different axis, lands with hearthold Phase 5 (spec §6).
+- [~] Session-derived Sovereign (drop `VITE_SOVEREIGN_DID`) + **live two-member family smoke** —
+  **UNBLOCKED 2026-07-16:** hearthold **Phase 3 (session-aware control API) shipped**, so the control
+  plane now scopes every visible set to an authenticated session DID. Table-side isolation is already
+  locked vs the mock (`session.ts` + `isolation.test.ts`); the remaining work is wiring session-login
+  and running the live two-member smoke against the real Warden. *(Next Sevenfold task.)*
 - [x] **UC2 live exit** ✅ — Librarian Mark issued, Warden re-counted 3/3; Mark DID `…mgijby44…`
 - [x] **UC1 live exit** ✅ — 2FA-approved scroll (`approved:true`), presented once, **replay refused / burned**; credential `…egesztr…`
 - [ ] Family smoke test — **blocked on control-plane session support** (single-Sovereign control API); mock isolation test recommended in the interim

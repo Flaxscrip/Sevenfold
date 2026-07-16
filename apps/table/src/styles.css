@@ -98,9 +98,13 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 
 .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .foot-tags { display: flex; align-items: center; gap: 5px; }
-/* scope (partition origin) — PROVISIONAL, neutral. The `scope` semantic token's colour/glyph + its
-   :root/both-theme discipline + the theme-invariance mutation extension land with Fable's countersign. */
-.scope-tag { font-size: 8px; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid var(--ink-dim); border-radius: 7px; padding: 1px 5px; color: var(--ink-dim); }
+/* scope (partition origin) — the third frame axis (Fable countersign). Icon + text, never colour
+   alone: `.scope-glyph` carries the icon, the word carries the meaning, `currentColor` the hue.
+   Hues are the :root --scope-* tokens (distinct from every sensitivity/veracity value). */
+.scope-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 8px; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid currentColor; border-radius: 7px; padding: 1px 5px; }
+.scope-glyph { font-size: 10px; line-height: 1; }
+.scope-private { color: var(--scope-private); }
+.scope-shared { color: var(--scope-shared); }
 .badge { font-size: 9px; padding: 2px 7px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
 .b-common { background: var(--ver-common); color: #111; }
 .b-uncommon { background: var(--ver-uncommon); color: #111; }

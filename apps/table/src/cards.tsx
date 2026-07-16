@@ -11,9 +11,31 @@
  * obsidian). The face is never cached here — it lives only in React state for the current render.
  */
 import { displayVeracity, veracityOf, type Sensitivity } from '@sevenfold/cardstock/veracity';
-import type { VaultItem } from '@hearthold/control-types';
+import type { PartitionScope, VaultItem } from '@hearthold/control-types';
 
 import type { CardFace } from './warden';
+
+// scope token — icon + text, never colour alone (Fable spec §3). The word carries the meaning;
+// the glyph reinforces it and is aria-hidden. Exact art is the theme's; glyph+word is the invariant.
+const SCOPE_GLYPH: Record<PartitionScope, string> = { private: '⌂' /* ⌂ hearth */, shared: '⧉' /* ⧉ joined */ };
+
+/**
+ * The `scope` token — a card's partition of origin (shared/private). A NEW, independent frame axis
+ * beside sensitivity and veracity (Fable spec §2). It is *informational*, never an access decision
+ * (§5). Crucially it RENDERS EVEN ON AN OBSIDIAN CARD (§4): unlike the veracity border, scope is not
+ * a derived inference about hidden content — it's an ownership fact the viewer already holds (they own
+ * the partition), so it leaks nothing and is exempt from G1 suppression by principle.
+ */
+export function ScopeTag({ scope }: { scope: PartitionScope }): React.JSX.Element {
+  return (
+    <span className={`scope-tag scope-${scope}`}>
+      <span className="scope-glyph" aria-hidden="true">
+        {SCOPE_GLYPH[scope]}
+      </span>
+      {scope}
+    </span>
+  );
+}
 
 const SENS_CLASS: Record<string, string> = {
   PUBLIC: 's-public',
@@ -89,10 +111,10 @@ export function Card({ item, face, revealing }: { item: VaultItem; face?: CardFa
           <span className="foot-tags">
             {/* Veracity badge suppressed on sealed cards (G1). Royal marker omitted — always false in P1. */}
             {!sealed && <span className={`badge b-${display.tier}`}>{display.tier}</span>}
-            {/* scope (partition origin, shared/private) — plumbed from VaultItem.scope (Phase 0).
-                Provisional text tag; the `scope` semantic token's visual awaits Fable's countersign.
-                Suppressed on obsidian (G1-conservative) until the G1×scope interaction is spec'd. */}
-            {!sealed && item.scope && <span className={`scope-tag scope-${item.scope}`}>{item.scope}</span>}
+            {/* scope (partition origin, shared/private) from VaultItem.scope (Phase 0). NOT gated by
+                `sealed`: scope is G1-EXEMPT (Fable spec §4) — an ownership fact the viewer already
+                holds, leaking nothing about hidden content, so it renders on obsidian too. */}
+            {item.scope && <ScopeTag scope={item.scope} />}
           </span>
           <span className={`seal ${sealed ? '' : 'ok'}`} title="Warden seal" />
         </div>

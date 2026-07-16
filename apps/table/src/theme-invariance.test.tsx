@@ -26,12 +26,13 @@ interface Fixture {
   face: CardFace;
 }
 
-const mkItem = (id: string, kind: string, s: number, name: SensitivityName): VaultItem => ({
+const mkItem = (id: string, kind: string, s: number, name: SensitivityName, scope?: 'shared' | 'private'): VaultItem => ({
   id,
   kind,
   sensitivity: s,
   sensitivityName: name,
   observedAt: '2026-07-06T00:00:00Z',
+  ...(scope ? { scope } : {}),
 });
 const granted = (id: string, s: number, name: SensitivityName): CardFace => ({ artefactId: id, granted: true, face: btoa('face'), mimeType: 'text/plain', sensitivity: s, sensitivityName: name });
 const refused = (id: string, s: number, name: SensitivityName): CardFace => ({ artefactId: id, granted: false, reason: 'above tier', sensitivity: s, sensitivityName: name });
@@ -41,6 +42,10 @@ const FIXTURES: Record<string, Fixture> = {
   lowGranted: { item: mkItem('b', 'location', 1, 'LOW'), face: granted('b', 1, 'LOW') },
   mediumRefused: { item: mkItem('c', 'document', 2, 'MEDIUM'), face: refused('c', 2, 'MEDIUM') },
   sealed: { item: mkItem('d', 'document', 4, 'SEALED'), face: refused('d', 4, 'SEALED') },
+  // scope fixtures — a private LOW (both faces shown) and a SEALED card that still carries a scope
+  // (the G1-exemption case: obsidian, yet scope must render — Fable spec §4).
+  privateLow: { item: mkItem('e', 'location', 1, 'LOW', 'private'), face: granted('e', 1, 'LOW') },
+  sealedShared: { item: mkItem('f', 'document', 4, 'SEALED', 'shared'), face: refused('f', 4, 'SEALED') },
 };
 
 const THEMES = ['hearth', 'ledger'] as const;
@@ -54,7 +59,7 @@ function render(theme: string, f: Fixture): string {
   );
 }
 
-/** The semantic-bearing markup (colour-independent): border tier, sensitivity frame, tier badge, seal, face. */
+/** The semantic-bearing markup (colour-independent): border tier, sensitivity frame, tier badge, seal, face, scope. */
 function semanticOf(html: string): Record<string, string | null> {
   return {
     cardClasses: (html.match(/class="card ?([^"]*)"/)?.[1] ?? '').trim(),
@@ -62,6 +67,7 @@ function semanticOf(html: string): Record<string, string | null> {
     badgeTier: html.match(/class="badge b-(\w+)"/)?.[1] ?? null,
     sealState: /class="seal ok"/.test(html) ? 'ok' : 'plain',
     faceState: /face obsidian/.test(html) ? 'obsidian' : 'content',
+    scopeTag: html.match(/class="scope-tag scope-(\w+)"/)?.[1] ?? null,
   };
 }
 
@@ -89,6 +95,28 @@ describe('rendering is theme-invariant', () => {
       }
     }
   });
+
+  test('G1 exemption: scope renders even on a SEALED/obsidian card, without leaking veracity/tier (both themes)', () => {
+    for (const theme of THEMES) {
+      const html = render(theme, FIXTURES.sealedShared as Fixture);
+      const s = semanticOf(html);
+      // The scope token IS present on the obsidian card (Fable spec §4 — it's an ownership fact, not
+      // a derived inference, so it leaks nothing about the hidden content).
+      expect(s.scopeTag, `${theme}: scope renders on a sealed card`).toBe('shared');
+      // …but nothing else that G1 suppresses leaks: no veracity border, no tier badge, face obsidian.
+      expect(s.cardClasses, `${theme}: still no veracity border on a sealed card`).toBe('');
+      expect(s.badgeTier, `${theme}: still no tier/royal marker on a sealed card`).toBeNull();
+      expect(s.faceState, `${theme}: sealed face still obsidian`).toBe('obsidian');
+    }
+  });
+
+  test('accessibility: scope carries an icon AND a text label, never colour alone (both themes)', () => {
+    for (const theme of THEMES) {
+      const html = render(theme, FIXTURES.privateLow as Fixture);
+      expect(html, `${theme}: scope has an icon glyph`).toContain('class="scope-glyph"');
+      expect(html, `${theme}: scope has a text label`).toMatch(/class="scope-tag scope-private"[\s\S]*?private/);
+    }
+  });
 });
 
 describe('tokens.css contract', () => {
@@ -100,7 +128,7 @@ describe('tokens.css contract', () => {
   const hearth = vars(block('body\\.theme-hearth'));
   const ledger = vars(block('body\\.theme-ledger'));
 
-  const SEMANTIC = ['sens-public', 'sens-low', 'sens-medium', 'sens-high', 'sens-sealed', 'ver-common', 'ver-uncommon', 'ver-rare', 'ver-mythic'];
+  const SEMANTIC = ['sens-public', 'sens-low', 'sens-medium', 'sens-high', 'sens-sealed', 'ver-common', 'ver-uncommon', 'ver-rare', 'ver-mythic', 'scope-shared', 'scope-private'];
 
   test('semantic tokens live in :root — a theme cannot remap them', () => {
     for (const t of SEMANTIC) {

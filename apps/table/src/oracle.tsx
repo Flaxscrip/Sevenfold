@@ -6,6 +6,7 @@
  * to mint an **Attestation scroll**: a single-use, expiring credential that **burns on play**. Weak
  * scrolls expose weak evidence, which is the motivation to witness more. Scrolls burn; decks remain.
  */
+import { ScopeTag } from './cards';
 import type { ProofRecord, RecallResultView, PresentResponse } from './warden';
 
 export function DivinationCard({ draft, onForge }: { draft: RecallResultView; onForge: () => void }): React.JSX.Element {
@@ -22,10 +23,10 @@ export function DivinationCard({ draft, onForge }: { draft: RecallResultView; on
           <ul>
             {draft.citations.map((c) => (
               <li key={c.artefactId}>
-                {c.kind} · {c.observedAt.slice(0, 10)} · {c.score.toFixed(2)}
-                {/* citation partition origin — plumbed from RecallCitationView.scope (Phase 0).
-                    Provisional badge; final visual with the `scope` token (Fable's spec). */}
-                {c.scope && <span className={`scope-tag scope-${c.scope}`}> {c.scope}</span>}
+                {c.kind} · {c.observedAt.slice(0, 10)} · {c.score.toFixed(2)}{' '}
+                {/* citation partition origin from RecallCitationView.scope (Phase 0) — same scope
+                    token as the card frame, so private-vs-shared reads identically everywhere. */}
+                {c.scope && <ScopeTag scope={c.scope} />}
               </li>
             ))}
           </ul>
