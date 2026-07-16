@@ -27,7 +27,12 @@ async function main(): Promise<void> {
   // persistent wallets under the default ~/.hearthold.
   const dataRoot = await mkdtemp(join(tmpdir(), 'sevenfold-e2e-table-state-'));
   try {
-    const config = loadConfig({ ...process.env, HEARTHOLD_DATA_ROOT: dataRoot });
+    // Registry hygiene (hearthold/REGISTRY-HYGIENE-BRIEF.md): pin `local`, never the default hyperswarm.
+    // An isolated data root is NOT an isolated registry — every createId/createAsset on hyperswarm
+    // gossips to mainnet forever. `HEARTHOLD_REGISTRY=local` flows to openKeymaster's `defaultRegistry`,
+    // governing BOTH the identities and the vault asset this test creates. Born local, promoted never.
+    const config = loadConfig({ ...process.env, HEARTHOLD_DATA_ROOT: dataRoot, HEARTHOLD_REGISTRY: 'local' });
+    assert(config.registry === 'local', 'registry pinned to local — this test must never write mainnet');
     const pass = 'sevenfold-e2e-table-state';
 
     const deviceA = await openKeymaster('sovereign', config, pass); // owns the Table, writes the snapshot

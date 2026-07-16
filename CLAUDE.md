@@ -74,7 +74,12 @@ npm run e2e:table-state  # TableState round-trip through a real Archon Vault —
 `http://flaxlap.local:4222`), creates a real vault, and adds one identity as a member of the other's
 vault — kept out of the `e2e` aggregate for the same reason hearthold keeps `e2e:ruleset` out of its
 own `npm run e2e`. It uses an isolated `HEARTHOLD_DATA_ROOT` temp dir per run, so it never touches a
-real agent's wallet under `~/.hearthold`.
+real agent's wallet under `~/.hearthold`. **Registry hygiene (binding, `hearthold/REGISTRY-HYGIENE-BRIEF.md`):**
+it pins `HEARTHOLD_REGISTRY=local` and asserts it — an isolated data root is *not* an isolated registry,
+and the default `hyperswarm` gossips every `createId`/vault-asset to mainnet permanently. Any Sevenfold
+test that provisions DIDs/assets MUST be `local` (born local, promoted never). *Historical note: earlier
+runs of this test (pre-fix) created a handful of hyperswarm identities + vault assets that are now
+orphaned on mainnet — the temp wallets were deleted, so they can't be revoked; the fix prevents more.*
 
 If `@hearthold/core` types don't resolve, it's almost always because `~/hearthold` hasn't been rebuilt
 since a source change — run `npm run build` in `~/hearthold` first, then retry here.
