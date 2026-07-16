@@ -20,6 +20,6 @@
     "build": "tsc --build"
   },
   "dependencies": {
-    "@hearthold/core": "file:/Users/flaxscrip/hearthold/packages/core"
+    "@hearthold/core": "file:/Users/flaxscrip/hearthold-dep/packages/core"
   }
 }

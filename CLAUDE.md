@@ -58,7 +58,7 @@ put it behind its own subpath; never let the browser reach it. Verify with
 ### Commands
 
 ```bash
-npm install           # resolves @hearthold/core + @hearthold/control-types file: links — build ~/hearthold first
+npm install           # resolves @hearthold/core + @hearthold/control-types file: links — build ~/hearthold-dep first
 npm run build         # tsc --build across packages (cardstock); the app builds via vite separately
 npm run clean         # tsc --build --clean
 npm run dev:table     # build cardstock, then vite dev the Table at http://localhost:5175 (mock vault)
@@ -81,8 +81,9 @@ test that provisions DIDs/assets MUST be `local` (born local, promoted never). *
 runs of this test (pre-fix) created a handful of hyperswarm identities + vault assets that are now
 orphaned on mainnet — the temp wallets were deleted, so they can't be revoked; the fix prevents more.*
 
-If `@hearthold/core` types don't resolve, it's almost always because `~/hearthold` hasn't been rebuilt
-since a source change — run `npm run build` in `~/hearthold` first, then retry here.
+If `@hearthold/core` types don't resolve, it's almost always because **`~/hearthold-dep`** (our dedicated
+clone — see Package linking) hasn't been rebuilt since a sync — run `npm run build` in `~/hearthold-dep`
+first, then retry here. (Never build against `~/hearthold` — that's the Hearthold dev's working repo.)
 
 ## What Sevenfold is
 
@@ -118,14 +119,21 @@ stays boring so it stays auditable-in-an-afternoon** (`decideRelease()` + the Ru
 earn the audit floor with reviewers/standards bodies): resist growing pretty UI hearthold-side; when a
 Hearthold demo wants beauty, point the Sevenfold Table at it. The custodian is boring; the game is
 gorgeous. That division of charisma *is* the architecture.
-**Package linking, decided 2026-07-08:** `packages/cardstock/package.json` depends on
-`"@hearthold/core": "file:/Users/flaxscrip/hearthold/packages/core"` — an absolute path, deliberately,
-since it's already machine-local-only (an npm workspace's hoisted `file:` link isn't portable either
-way, and an absolute path is honester about that than a relative one that could silently break if
-either repo moves). `package-lock.json` bakes in this path too — **do not `npm ci` this repo on another
-machine or in CI** until the registry/submodule decision is revisited. Two follow-on threads live
-hearthold-side and are *not* Sevenfold's work: (1) KB assurance-policy → Ruleset convergence, (2)
-cantrip-as-Warden-authorization-subject (this closes guardrail G4 below).
+**Package linking → a DEDICATED clone (revised 2026-07-16):** Sevenfold's `file:` links point at
+**`~/hearthold-dep`** — a Sevenfold-owned clone of hearthold, *not* the Hearthold dev's working repo at
+`~/hearthold`. `packages/cardstock/package.json` → `file:/Users/flaxscrip/hearthold-dep/packages/core`;
+`apps/table/package.json` → `file:/Users/flaxscrip/hearthold-dep/packages/control-types` (absolute paths,
+machine-local by design). **Why:** `~/hearthold` is shared mutable state — the dev switching branches
+broke our typecheck, and our switching branches disrupted their working tree. The dedicated clone
+isolates both: **never touch `~/hearthold` — it's the dev's.** `~/hearthold-dep` is currently on
+**`feat/family-session-aware`** (where the family Phase 0/1 shapes live: `VaultItem.scope`,
+`RecallCitationView.scope`, `WardenStatus.sessionDid`); move it to `main` once those merge. **Sync the
+dev's pushed work deliberately:** `git -C ~/hearthold-dep pull && (cd ~/hearthold-dep && npm run build)`
+— a controlled sync, not a surprise. `package-lock.json` bakes in the absolute path — **do not `npm ci`
+on another machine or in CI** until the registry decision (the cleaner long-term answer: publish
+`@hearthold/*` to a registry, versioned) is revisited. Two follow-on threads live hearthold-side and are
+*not* Sevenfold's work: (1) KB assurance-policy → Ruleset convergence, (2) cantrip-as-Warden-authorization-subject
+(this closes guardrail G4 below).
 
 ## Design canon (read before implementing anything)
 

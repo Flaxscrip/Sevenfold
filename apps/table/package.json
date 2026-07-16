@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hearthold/control-types": "file:/Users/flaxscrip/hearthold/packages/control-types",
+    "@hearthold/control-types": "file:/Users/flaxscrip/hearthold-dep/packages/control-types",
     "@sevenfold/cardstock": "*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
