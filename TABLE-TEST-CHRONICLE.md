@@ -117,7 +117,7 @@ calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/pre
 - [x] **UC1 live exit** ✅ — 2FA-approved scroll (`approved:true`), presented once, **replay refused / burned**; credential `…egesztr…`
 - [ ] Family smoke test — **blocked on control-plane session support** (single-Sovereign control API); mock isolation test recommended in the interim
 - [x] Test chronicle + hearthold ask-list filed *(this document)*
-- [~] P1 declared complete — **the original P1 joint exits (UC1 + UC2) are met live**; the family smoke is a *new* addition (Fable 07-15) gated on the control-plane session work, so P1-proper can be declared done with the family smoke tracked as P1.5
+- [x] **P1 declared complete** (2026-07-16, `P1-BRIEF.md`) — original joint exits UC1 + UC2 met live; the family model (per-Sovereign Table, scope badges, `scope` token, family smoke) is tracked as **P1.5**, gated on the session-aware control API
 
 ## Sharpened hearthold ask (from the live run)
 

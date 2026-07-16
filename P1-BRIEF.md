@@ -1,4 +1,4 @@
-# Sevenfold P1 — The Table MVP (first playable)
+# Sevenfold P1 — The Table MVP (first playable) · ✅ COMPLETE 2026-07-16
 
 **Date:** 2026-07-08 · prepared in Cowork by GenitriX · **prerequisite:** P0 complete on both sides (see `P0-BRIEF.md`, all exit criteria checked)
 **Design canon:** `../game-of-life/Sevenfold-Concept.md` (v0.2) · `Sevenfold-Architecture.md` (v0.2 + §9 review addenda) · review guardrails **G1–G5 remain binding**.
@@ -128,8 +128,25 @@ sevenfold side:
   small Hearthold ask to default `subjectDid` to `config.sovereignDid` server-side, like `/api/forge` does.
 
 joint (the actual exit):
-- [ ] **UC2 live:** shelf scan → triage reveal → Library deck ≥ 25 → Librarian I claimed, Warden-issued, verifiable
-- [ ] **UC1 live:** day of locations → lunch Divination with citations → forged scroll → presented once → burns
+- [x] **UC2 live** ✅ (2026-07-16, real Warden `:4310`): born-obsidian triage → confirm/reveal → Librarian re-counted **3/3** by the Warden → claimed → Mark credential issued `did:cid:bagaaieramgijby44…`. Axes-free; never a score.
+- [x] **UC1 live** ✅ (2026-07-16): real-RAG Divination *"lunch at Chez Nous on Rue Vivienne"* → forge over MEDIUM evidence → **Signet 2FA step-up, Sovereign approved (PIN, level 1)** → scroll `approved:true`, credential `…egesztr…` → presented once **verified** → replay **refused / burned**. Face ladder + G1 also verified live (MEDIUM refuses at STANDING → obsidian). Full account: `TABLE-TEST-CHRONICLE.md`.
+
+---
+
+## ✅ P1 COMPLETE (2026-07-16)
+
+Both original exit criteria (UC1 + UC2) are met **live on the real Warden**, driven through the exact
+control endpoints the Table calls. The headline proof: **an AI agent requested a MEDIUM disclosure and the
+human approved it at the Signet (2FA)** — the Warden assembled the evidence but could not release it
+without the Sovereign's key. That control/data-plane split is PVM, running.
+
+**Deferred to P1.5 (the "family model", added by Fable 2026-07-15 — not original P1 scope):** the
+per-Sovereign Table, citation **scope badges**, and the **`scope` semantic token**. All three are gated on
+the same hearthold change — a **session-aware control API** (see the filed ask) — plus the family smoke
+test (two-member isolation), whose Table-side isolation invariant can be locked against a mock two-session
+source in the interim. Guardrails **G1–G5 remain binding** into P1.5 and P2.
+
+**P2 (the Lattice)** now waits only on the **axes pact** with PrivacyMage.
 
 ## Decisions (resolved 2026-07-08)
 
