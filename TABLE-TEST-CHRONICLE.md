@@ -98,6 +98,15 @@ calls (`/api/snapshot`, `/api/card/face`, `/api/recall`, `/api/forge`, `/api/pre
   Sovereign's proof-of-human key**. That control/data-plane split is PVM, live. (Coordination note: the
   180s step-up window is tight for a human tap — two earlier windows lapsed before the third landed; the
   ceremony itself was never in doubt, the Signet history showed approve + deny both working.)
+- [x] **Through the game surface, live (2026-07-16).** The above was first driven at the endpoint level;
+  it was then reproduced through the **actual Table UI** (`VITE_DATASOURCE=live` at `:5175` → the real
+  Warden at `:4310`, cross-origin, no CORS block). Captured (`reports/p1-table-mvp/img/live-*.png`):
+  the real vault renders as cards with the **live Ollama classifier's own triage reasons**; the **face
+  ladder + G1 hold live** (MEDIUM location obsidian, LOW/PUBLIC faces hydrated with real content incl.
+  UTF-8 titles); **Marks Librarian 3/3 → claimable**; and **Divination** returned a *machine-derived,
+  honest* answer — asked for "lunch yesterday" (July 15) against July-16 data, it **refused to fabricate**
+  ("no lunch entry exists for July 15th"), citing 5 observations. The UI integration matches the
+  endpoint contract exactly; no refusal ever rendered as an error.
 
 - [ ] **Family smoke (new)** — **blocked on a control-plane change, not just fixtures.** Investigation:
   the KB-spaces machinery *is* shipped (`warden kb-spaces enable`, `kb-grant`, `PartitionStore`,
