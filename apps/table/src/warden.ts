@@ -98,6 +98,39 @@ export async function loadFaces(faces: FaceClient, vault: readonly VaultItem[], 
 
 const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http://127.0.0.1:4310';
 
+// ── Control-plane session (Phase 2/3). These request/response shapes are currently INLINE in the Warden
+// server (`packages/warden/src/control.ts`) and NOT yet published in `@hearthold/control-types` — tracked
+// by `HEARTHOLD-ASK-control-types-and-card-pass.md` §1. Defined locally as placeholders; replace with the
+// published types when they land. The member's OWN wallet/Signet produces `response` (the browser holds no
+// key) — how that reaches the Table on an isolated node is the Aegis login-response channel question
+// (`AEGIS-ASK-table-on-isolated-node.md` §2).
+export const HEARTHOLD_SESSION_HEADER = 'X-Hearthold-Session';
+export interface LoginStartResponse { challenge: string; }
+export interface LoginCompleteResponse { token: string; expiresAt?: string; did: string; }
+export interface WhoamiResponse { did: string; expiresAt?: string; }
+export interface LogoutResponse { ok: boolean; revoked: boolean; }
+
+// The session bearer token — opaque, server-issued, bound to the login proof. Held per-tab
+// (`sessionStorage`) so two members logged in on two tabs never share a session: the Table-side half of
+// the G-grade two-session isolation property (`session.ts` / `isolation.test.ts`). The in-memory mirror
+// avoids a storage read on every call.
+const SESSION_KEY = 'hearthold-session-token';
+let sessionToken: string | null =
+  typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESSION_KEY) : null;
+
+export function getSessionToken(): string | null {
+  return sessionToken;
+}
+function setSessionToken(token: string | null): void {
+  sessionToken = token;
+  if (typeof sessionStorage === 'undefined') return;
+  if (token) sessionStorage.setItem(SESSION_KEY, token);
+  else sessionStorage.removeItem(SESSION_KEY);
+}
+function authHeaders(): Record<string, string> {
+  return sessionToken ? { [HEARTHOLD_SESSION_HEADER]: sessionToken } : {};
+}
+
 function unwrap<T>(r: ApiResult<T>): T {
   if (!r.ok) throw new Error(r.error);
   const { ok: _ok, ...rest } = r;
@@ -105,17 +138,54 @@ function unwrap<T>(r: ApiResult<T>): T {
 }
 
 async function get<T>(path: string): Promise<T> {
-  return unwrap<T>((await (await fetch(`${BASE}${path}`)).json()) as ApiResult<T>);
+  return unwrap<T>((await (await fetch(`${BASE}${path}`, { headers: authHeaders() })).json()) as ApiResult<T>);
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body),
   });
   return unwrap<T>((await res.json()) as ApiResult<T>);
 }
+
+/**
+ * Control-plane login (Archon challenge/response). The Table never signs: it asks the Warden for a
+ * challenge, the member's OWN wallet/Signet produces the response out-of-band, and the Table submits it
+ * for a session token that then rides `X-Hearthold-Session` on every call. Identity is PROVEN, never
+ * client-asserted — this is what lets us drop `VITE_SOVEREIGN_DID` and act *as* a member.
+ */
+export const login = {
+  /** Ask the Warden to mint a login challenge for the member to sign. */
+  async start(callback?: string): Promise<string> {
+    return (await post<LoginStartResponse>('/api/login/start', callback ? { callback } : {})).challenge;
+  },
+  /** Submit the member-signed response; on success the token is stored and sent on every subsequent call. */
+  async complete(response: string): Promise<LoginCompleteResponse> {
+    const res = await post<LoginCompleteResponse>('/api/login/complete', { response });
+    setSessionToken(res.token);
+    return res;
+  },
+  /** The current session member, or null if not (or no longer) logged in; drops a stale token. */
+  async whoami(): Promise<WhoamiResponse | null> {
+    if (!sessionToken) return null;
+    try {
+      return await get<WhoamiResponse>('/api/whoami');
+    } catch {
+      setSessionToken(null);
+      return null;
+    }
+  },
+  /** End the session — the Warden zeroizes read-guest keys (§4.3) and the local token is cleared. */
+  async logout(): Promise<void> {
+    try {
+      if (sessionToken) await post<LogoutResponse>('/api/logout', {});
+    } finally {
+      setSessionToken(null);
+    }
+  },
+};
 
 /** Live source: the real Warden control daemon. */
 export const liveSource: DataSource = {
@@ -139,13 +209,17 @@ export const liveSource: DataSource = {
   },
   claimableMarks: async (candidates) => (await post<MarkClaimableResponse>('/api/marks/claimable', { candidates })).marks,
   claimMark: async (candidate) => {
-    // The Sovereign DID the Mark is issued to. Known at deploy time; the Warden re-counts regardless.
-    const subjectDid = import.meta.env.VITE_SOVEREIGN_DID as string | undefined;
-    if (!subjectDid) throw new Error('set VITE_SOVEREIGN_DID to claim a Mark to the Sovereign');
+    // Prefer the authenticated session member; fall back to VITE_SOVEREIGN_DID for pre-login single-
+    // Sovereign runs. The Warden re-counts and issues regardless — the client never asserts a count.
+    const subjectDid = (await login.whoami())?.did ?? (import.meta.env.VITE_SOVEREIGN_DID as string | undefined);
+    if (!subjectDid) throw new Error('log in (or set VITE_SOVEREIGN_DID) to claim a Mark to the Sovereign');
     return (await post<MarkClaimResponse>('/api/marks/claim', { candidate, subjectDid } satisfies MarkClaimRequest)).result;
   },
   subscribe(onEvent) {
-    const es = new EventSource(`${BASE}/api/events`);
+    // EventSource can't set headers, so the session rides as a query param for the server's audience
+    // filter (Phase 3). Harmless if the server keys the stream some other way.
+    const url = sessionToken ? `${BASE}/api/events?session=${encodeURIComponent(sessionToken)}` : `${BASE}/api/events`;
+    const es = new EventSource(url);
     es.onmessage = (m: MessageEvent<string>) => {
       try {
         onEvent(JSON.parse(m.data) as ControlEvent);
