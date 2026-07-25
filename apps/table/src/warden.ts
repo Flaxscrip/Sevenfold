@@ -35,9 +35,20 @@ import type {
   TriageQueueResponse,
   VaultItem,
   WardenSnapshot,
+  CardPassRequest,
+  CardPassResponse,
+  CardReceivedEvent,
+  InboundCardsResponse,
+  LoginStartResponse,
+  LoginCompleteResponse,
+  WhoamiResponse,
+  LogoutResponse,
 } from '@hearthold/control-types';
+// Value import — the session header is a runtime const, not a type.
+import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
-export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult } from '@hearthold/control-types';
+export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck } from '@hearthold/control-types';
+export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
  * The Oracle — Divination → Forge → Burn — is LIVE (Hearthold commit 142ec65):
@@ -73,6 +84,11 @@ export interface DataSource {
   claimableMarks(candidates: MarkCandidate[]): Promise<MarkStatus[]>;
   /** Claim a Mark — the Warden re-counts (never trusts a client count) and issues to the Sovereign. */
   claimMark(candidate: MarkCandidate): Promise<MarkClaimResult>;
+  /** Pass a card to another Sovereign — the Warden delivers over DIDComm; a crosses-publication co-sign
+   *  fires at the session member's Signet server-side. "Sent ≠ gone": the sender keeps their copy. */
+  passCard(req: CardPassRequest): Promise<CardPassResponse>;
+  /** Pending-inbound: cards passed from other nodes, awaiting the member's accept (rendered born-obsidian). */
+  inbound(): Promise<CardReceivedEvent[]>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -98,17 +114,10 @@ export async function loadFaces(faces: FaceClient, vault: readonly VaultItem[], 
 
 const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http://127.0.0.1:4310';
 
-// ── Control-plane session (Phase 2/3). These request/response shapes are currently INLINE in the Warden
-// server (`packages/warden/src/control.ts`) and NOT yet published in `@hearthold/control-types` — tracked
-// by `HEARTHOLD-ASK-control-types-and-card-pass.md` §1. Defined locally as placeholders; replace with the
-// published types when they land. The member's OWN wallet/Signet produces `response` (the browser holds no
-// key) — how that reaches the Table on an isolated node is the Aegis login-response channel question
-// (`AEGIS-ASK-table-on-isolated-node.md` §2).
-export const HEARTHOLD_SESSION_HEADER = 'X-Hearthold-Session';
-export interface LoginStartResponse { challenge: string; }
-export interface LoginCompleteResponse { token: string; expiresAt?: string; did: string; }
-export interface WhoamiResponse { did: string; expiresAt?: string; }
-export interface LogoutResponse { ok: boolean; revoked: boolean; }
+// ── Control-plane session (Phase 2/3). The DTOs are published in `@hearthold/control-types` (Hearthold
+// `7029ea4`); we consume them directly (no local placeholders). The member's OWN wallet/Signet produces
+// the login `response` (the browser holds no key) — how that reaches the Table on an isolated node is the
+// Aegis login-response channel question (`AEGIS-ASK-table-on-isolated-node.md` §2).
 
 // The session bearer token — opaque, server-issued, bound to the login proof. Held per-tab
 // (`sessionStorage`) so two members logged in on two tabs never share a session: the Table-side half of
@@ -215,6 +224,10 @@ export const liveSource: DataSource = {
     if (!subjectDid) throw new Error('log in (or set VITE_SOVEREIGN_DID) to claim a Mark to the Sovereign');
     return (await post<MarkClaimResponse>('/api/marks/claim', { candidate, subjectDid } satisfies MarkClaimRequest)).result;
   },
+  // The deliverer is the authenticated session member (server-side `effectiveViewer`); the co-sign fires
+  // at that member's own Signet before delivery. The credential keeps its original issuer signature.
+  passCard: (req) => post<CardPassResponse>('/api/card/pass', req satisfies CardPassRequest),
+  inbound: async () => (await get<InboundCardsResponse>('/api/card/inbound')).inbound,
   subscribe(onEvent) {
     // EventSource can't set headers, so the session rides as a query param for the server's audience
     // filter (Phase 3). Harmless if the server keys the stream some other way.

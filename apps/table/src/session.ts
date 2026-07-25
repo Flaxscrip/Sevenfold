@@ -14,7 +14,7 @@
  */
 import type { ControlEvent, PartitionScope, RecallResultView, VaultItem, WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, DataSource, MarkStatus, PresentResponse, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, DataSource, MarkStatus, PresentResponse, TriageItem } from './warden';
 
 export const MEMBER_A = 'did:cid:demo-member-alice';
 export const MEMBER_B = 'did:cid:demo-member-bob';
@@ -113,6 +113,13 @@ export function householdSource(sessionDid: string): DataSource {
     },
     async claimMark() {
       throw new Error('household mock: mark claim not exercised');
+    },
+    async passCard(): Promise<CardPassResponse> {
+      throw new Error('household mock: card pass not exercised');
+    },
+    async inbound(): Promise<CardReceivedEvent[]> {
+      // A member's pending-inbound queue is session-scoped; the isolation mock exercises none.
+      return [];
     },
     subscribe(_onEvent: (e: ControlEvent) => void) {
       return () => {};

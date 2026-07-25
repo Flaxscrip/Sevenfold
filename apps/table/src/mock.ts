@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -135,6 +135,13 @@ export const mockSource: DataSource = {
     const count = vault.filter((v) => !candidate.spec.kind || v.kind === candidate.spec.kind).length;
     const base = { markName: candidate.markName, count, threshold: candidate.threshold };
     return count >= candidate.threshold ? { issued: true, ...base, credentialDid: `did:cid:mark-${candidate.markName.toLowerCase()}` } : { issued: false, ...base };
+  },
+  async passCard(req): Promise<CardPassResponse> {
+    // Mock: accept-on-arrival. A real recipient verifies in a DMZ, queues born-obsidian, imports on accept.
+    return { ack: { credentialDid: req.credentialDid, accepted: true } };
+  },
+  async inbound(): Promise<CardReceivedEvent[]> {
+    return [];
   },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.

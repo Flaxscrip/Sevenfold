@@ -128,11 +128,14 @@ gorgeous. That division of charisma *is* the architecture.
 `apps/table/package.json` → `file:/Users/flaxscrip/hearthold-dep/packages/control-types` (absolute paths,
 machine-local by design). **Why:** `~/hearthold` is shared mutable state — the dev switching branches
 broke our typecheck, and our switching branches disrupted their working tree. The dedicated clone
-isolates both: **never touch `~/hearthold` — it's the dev's.** `~/hearthold-dep` is currently on
-**`feat/family-session-aware`** (where the family Phase 0/1 shapes live: `VaultItem.scope`,
-`RecallCitationView.scope`, `WardenStatus.sessionDid`); move it to `main` once those merge. **Sync the
-dev's pushed work deliberately:** `git -C ~/hearthold-dep pull && (cd ~/hearthold-dep && npm run build)`
-— a controlled sync, not a surprise. `package-lock.json` bakes in the absolute path — **do not `npm ci`
+isolates both: **never touch `~/hearthold` — it's the dev's.** `~/hearthold-dep` is now on **`main`**
+(synced 2026-07-25 — the family arc Phases 0–6 merged, and the session/login + card-pass + inbound-card
+DTOs are published in `@hearthold/control-types`, Hearthold `7029ea4`/`3bf458b`). **Sync the dev's pushed
+work deliberately:** `git -C ~/hearthold-dep pull && (cd ~/hearthold-dep && npm run build)` — a controlled
+sync, not a surprise. (`npm run build` there fails only on the `ink`-less `signet-tui`/`emissary-tui`
+packages; `control-types` + `core` — the only two Sevenfold consumes — emit fine.) After a sync, run
+`npm install` at the Sevenfold root to refresh the `file:` links (they resolve as symlinks, so a rebuilt
+dist is picked up live). `package-lock.json` bakes in the absolute path — **do not `npm ci`
 on another machine or in CI** until the registry decision (the cleaner long-term answer: publish
 `@hearthold/*` to a registry, versioned) is revisited. Two follow-on threads live hearthold-side and are
 *not* Sevenfold's work: (1) KB assurance-policy → Ruleset convergence, (2) cantrip-as-Warden-authorization-subject
