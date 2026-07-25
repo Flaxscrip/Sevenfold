@@ -22,7 +22,7 @@ import { Card } from './cards';
 import { DecksPanel } from './decks';
 import { LatticePanel } from './lattice';
 import { MarksPanel } from './marks';
-import { DivinationCard, ScrollCard } from './oracle';
+import { DivinationCard, ScrollCard, type PassStatus } from './oracle';
 import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
 import { liveSource, loadFaces, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
@@ -69,6 +69,8 @@ export function App(): React.JSX.Element {
   const [scroll, setScroll] = useState<ProofRecord | null>(null);
   const [presented, setPresented] = useState<PresentResponse | null>(null);
   const [burned, setBurned] = useState(false);
+  // Send-side state for passing the forged scroll to a peer Sovereign.
+  const [pass, setPass] = useState<PassStatus | null>(null);
   const [theme, setTheme] = useState<Theme>(() => loadTheme() ?? 'hearth');
   const [error, setError] = useState<string | null>(null);
 
@@ -200,6 +202,7 @@ export function App(): React.JSX.Element {
       setScroll(null); // a fresh divination clears any prior scroll
       setPresented(null);
       setBurned(false);
+      setPass(null);
       bus.emit('query:divine', { query: q });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -219,6 +222,7 @@ export function App(): React.JSX.Element {
       setScroll(forged);
       setPresented(null);
       setBurned(false);
+      setPass(null);
       bus.emit('scroll:forge', { attestationId: forged.credentialDid ?? forged.id });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -238,6 +242,22 @@ export function App(): React.JSX.Element {
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [scroll, bus]);
+
+  // Pass the forged scroll to a peer Sovereign — the Warden delivers over DIDComm; the co-sign fires
+  // server-side at the member's Signet during the call. "Sent ≠ gone": the scroll stays present-able.
+  const passScroll = useCallback(
+    async (toDid: string) => {
+      if (!scroll?.credentialDid || !toDid) return;
+      setPass({ phase: 'passing' });
+      try {
+        const { ack } = await source.passCard({ toDid, credentialDid: scroll.credentialDid });
+        setPass({ phase: 'done', ack });
+      } catch (e) {
+        setPass({ phase: 'error', message: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    [scroll],
+  );
 
   // A selected deck filters the spread to its matching cards; meters still count over the full vault.
   const activeDeck = decks.find((d) => d.name === selectedDeck) ?? null;
@@ -292,7 +312,16 @@ export function App(): React.JSX.Element {
         {(draft || scroll) && (
           <div className="oracle-cards">
             {draft && <DivinationCard draft={draft} onForge={() => void forge()} />}
-            {scroll && <ScrollCard scroll={scroll} onPresent={() => void present()} presented={presented} burned={burned} />}
+            {scroll && (
+              <ScrollCard
+                scroll={scroll}
+                onPresent={() => void present()}
+                presented={presented}
+                burned={burned}
+                onPass={(toDid) => void passScroll(toDid)}
+                pass={pass}
+              />
+            )}
           </div>
         )}
       </section>

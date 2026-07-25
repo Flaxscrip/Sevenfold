@@ -6,8 +6,17 @@
  * to mint an **Attestation scroll**: a single-use, expiring credential that **burns on play**. Weak
  * scrolls expose weak evidence, which is the motivation to witness more. Scrolls burn; decks remain.
  */
+import { useState } from 'react';
+
 import { ScopeTag } from './cards';
-import type { ProofRecord, RecallResultView, PresentResponse } from './warden';
+import type { CardPassAck, ProofRecord, RecallResultView, PresentResponse } from './warden';
+
+/** The send-side state for passing a scroll to a peer Sovereign. The co-sign fires server-side at the
+ *  member's Signet during `passing`, so this doubles as the "approve on your Signet" moment. */
+export type PassStatus =
+  | { phase: 'passing' }
+  | { phase: 'done'; ack: CardPassAck }
+  | { phase: 'error'; message: string };
 
 export function DivinationCard({ draft, onForge }: { draft: RecallResultView; onForge: () => void }): React.JSX.Element {
   return (
@@ -47,14 +56,22 @@ export function ScrollCard({
   onPresent,
   presented,
   burned,
+  onPass,
+  pass,
 }: {
   scroll: ProofRecord;
   onPresent: () => void;
   presented: PresentResponse | null;
   /** Sticky: once presented-and-verified, the scroll stays spent even as replays are refused. */
   burned: boolean;
+  /** Pass this scroll to a peer Sovereign (the Warden delivers over DIDComm; co-sign at the member's Signet). */
+  onPass: (toDid: string) => void;
+  pass: PassStatus | null;
 }): React.JSX.Element {
   const evidence = scroll.evidence?.[0];
+  const [toDid, setToDid] = useState('');
+  // Only a granted scroll (one with a real credential) can be passed; block a re-submit while in flight.
+  const canPass = !!scroll.credentialDid && pass?.phase !== 'passing';
   return (
     <div className={`card scroll ${burned ? 'burned' : ''}`}>
       <div className="frame s-scroll">
@@ -85,6 +102,34 @@ export function ScrollCard({
             {presented ? 'Present again' : 'Present to verifier'}
           </button>
         </div>
+
+        {/* Pass to a peer Sovereign — "sent ≠ gone": the sender keeps the scroll (encrypt-for-sender), so
+            Present stays available after a pass. Passing shares; it does not hand away. */}
+        <div className="scroll-pass">
+          <input
+            className="peer-did"
+            placeholder="peer Sovereign DID (did:cid:…)"
+            value={toDid}
+            onChange={(e) => setToDid(e.target.value)}
+            disabled={pass?.phase === 'passing'}
+          />
+          <button
+            className="pass"
+            disabled={!canPass || toDid.trim() === ''}
+            title={scroll.credentialDid ? 'Pass this scroll to a peer Sovereign (co-sign at your Signet)' : 'Only a granted scroll can be passed'}
+            onClick={() => onPass(toDid.trim())}
+          >
+            Pass to peer →
+          </button>
+        </div>
+        {pass?.phase === 'passing' && <div className="pass-banner">passing… approve on your Signet</div>}
+        {pass?.phase === 'done' &&
+          (pass.ack.accepted ? (
+            <div className="pass-banner ok">✓ delivered — the peer's Table holds it (pending their accept)</div>
+          ) : (
+            <div className="pass-banner refused">✗ not delivered: {pass.ack.reason ?? 'the peer declined'}</div>
+          ))}
+        {pass?.phase === 'error' && <div className="pass-banner refused">✗ {pass.message}</div>}
       </div>
     </div>
   );
