@@ -108,6 +108,11 @@ export interface DataSource {
 export async function loadFaces(faces: FaceClient, vault: readonly VaultItem[], tier: number): Promise<Record<string, CardFace>> {
   const settled = await Promise.all(
     vault.map(async (item) => {
+      // Bulk load hydrates ONLY what the session clears without a step-up (≤ LOW). A MEDIUM+ face is never
+      // requested here: the Warden turns each MEDIUM+ request into a REAL Signet step-up, so bulk-requesting
+      // them would fire one approval per card on login. MEDIUM+ render obsidian; the per-card Reveal gesture
+      // requests a single face on demand (one deliberate step-up). (MEDIUM = 2 on the wire.)
+      if (item.sensitivity >= 2) return null;
       try {
         return [item.id, await faces.getCardFace(item.id, tier)] as const;
       } catch {

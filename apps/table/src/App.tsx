@@ -10,7 +10,7 @@
  * running Warden control daemon.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { WardenSnapshot } from '@hearthold/control-types';
+import type { VaultItem, WardenSnapshot } from '@hearthold/control-types';
 import { createBus } from '@sevenfold/cardstock/bus';
 
 import { deckMatches, type Deck } from '@sevenfold/cardstock/deck';
@@ -64,6 +64,8 @@ export function App(): React.JSX.Element {
   const [marks, setMarks] = useState<MarkStatus[]>([]);
   const [issuedMarks, setIssuedMarks] = useState<Record<string, MarkClaimResult>>({});
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  // Cards with a step-up reveal in flight (the member is approving on their Signet).
+  const [revealing, setRevealing] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<RecallResultView | null>(null);
   const [scroll, setScroll] = useState<ProofRecord | null>(null);
@@ -192,6 +194,34 @@ export function App(): React.JSX.Element {
       }
     },
     [bus, refresh],
+  );
+
+  // Reveal an obsidian MEDIUM+ card: request its face on demand. The Warden turns this into a REAL step-up
+  // to the member's Signet (server-side; the client tier is ignored). On approval the face returns granted
+  // and flips in; a refusal stays obsidian with the Warden's reason. Face state only (never persisted, G2);
+  // a later refresh re-gates it. NOTE: today the face endpoint's step-up caps at CHALLENGE, so only MEDIUM
+  // reveals live — HIGH/SEALED refuse until Hearthold escalates (HEARTHOLD-ASK-face-tier-escalation.md).
+  const revealCard = useCallback(
+    async (item: VaultItem) => {
+      setRevealing((prev) => new Set(prev).add(item.id));
+      setError(null);
+      try {
+        // Request at the top tier: the live Warden ignores it and runs the real step-up; the mock reads it
+        // as clearance so a MEDIUM demo card reveals.
+        const face = await source.faces.getCardFace(item.id, 4);
+        setFaces((prev) => ({ ...prev, [item.id]: face }));
+        if (face.granted) bus.emit('card:reveal', { cardId: item.id });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setRevealing((prev) => {
+          const next = new Set(prev);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    },
+    [bus],
   );
 
   // Decks persist to browser storage (client-side game-state) — upsert by name, discrete edits.
@@ -422,9 +452,22 @@ export function App(): React.JSX.Element {
         </div>
 
         <main className="spread">
-          {shown.map((item) => (
-            <Card key={item.id} item={item} face={faces[item.id]} revealing={revealed.has(item.id)} />
-          ))}
+          {shown.map((item) => {
+            const f = faces[item.id];
+            // Offer a step-up reveal for an obsidian MEDIUM+ card, but only where a session exists to step up
+            // to: live+logged-in, or the mock (which simulates the approval).
+            const canReveal = item.sensitivity >= 2 && !f?.granted && (!IS_LIVE || !!member);
+            return (
+              <Card
+                key={item.id}
+                item={item}
+                face={f}
+                revealing={revealed.has(item.id)}
+                onReveal={canReveal ? () => void revealCard(item) : undefined}
+                revealPending={revealing.has(item.id)}
+              />
+            );
+          })}
           {snapshot && shown.length === 0 && (
             <p className="empty">{activeDeck ? 'No cards match this deck yet.' : 'The vault is empty.'}</p>
           )}

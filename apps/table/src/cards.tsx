@@ -78,7 +78,21 @@ function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JS
   );
 }
 
-export function Card({ item, face, revealing }: { item: VaultItem; face?: CardFace; revealing?: boolean }): React.JSX.Element {
+export function Card({
+  item,
+  face,
+  revealing,
+  onReveal,
+  revealPending,
+}: {
+  item: VaultItem;
+  face?: CardFace;
+  revealing?: boolean;
+  /** A deliberate step-up reveal for an obsidian MEDIUM+ card — routes to the member's Signet, server-side. */
+  onReveal?: () => void;
+  /** A step-up is in flight (the member is approving on their Signet). */
+  revealPending?: boolean;
+}): React.JSX.Element {
   // Scaffold: no evidence-group / tag signals in `VaultItem` yet, so veracity computes to `common`.
   // Richer inputs (classification tags, cross-witness counts) arrive with the enrichment path.
   const veracity = veracityOf({});
@@ -105,6 +119,14 @@ export function Card({ item, face, revealing }: { item: VaultItem; face?: CardFa
           <GrantedFace face={face} />
         ) : (
           <ObsidianFace label={face && !face.granted ? face.reason : 'Face not shown'} />
+        )}
+
+        {/* Reveal an obsidian MEDIUM+ card via a real step-up to the member's Signet (server-side). Shown
+            only when the caller supplies onReveal (live + logged in). The face is never cached (G2). */}
+        {onReveal && !face?.granted && (
+          <button className="reveal-btn" disabled={revealPending} onClick={onReveal} title="Reveal — approve a step-up on your Signet">
+            {revealPending ? 'Approve on your Signet…' : 'Reveal ⭘'}
+          </button>
         )}
 
         <div className="foot">
