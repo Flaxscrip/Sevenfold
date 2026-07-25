@@ -121,6 +121,9 @@ export function householdSource(sessionDid: string): DataSource {
       // A member's pending-inbound queue is session-scoped; the isolation mock exercises none.
       return [];
     },
+    async acceptCard(): Promise<void> {
+      throw new Error('household mock: card accept not exercised');
+    },
     subscribe(_onEvent: (e: ControlEvent) => void) {
       return () => {};
     },

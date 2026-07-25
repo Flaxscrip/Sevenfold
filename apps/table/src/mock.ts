@@ -20,6 +20,8 @@ const FACE_TEXT: Record<string, string> = {
   'art-loc-home': 'Home · 48 Rue de la Clef',
   'art-book-neuromancer': 'Neuromancer — William Gibson',
   'art-doc-lease': 'Residential lease — 12 Cartographer Row',
+  'did:cid:vc-lease-passed': 'Residential lease — passed from a peer Sovereign',
+  'did:cid:vc-endorse-passed': 'Endorsement — passed from a peer Sovereign',
 };
 
 // Already-confirmed artefacts (the revealed spread) — spanning the sensitivity ladder so the Table
@@ -35,6 +37,14 @@ const vault: VaultItem[] = [
 
 // Scrolls that have been presented once — a single-use txn refuses any replay (the burn).
 const spent = new Set<string>();
+
+// Cards passed from other Sovereigns' nodes — pending-inbound, born obsidian until accept. One verified
+// (acceptable) and one with unverified provenance (Accept disabled), so the receive surface shows both
+// states. Accepting imports the card into the vault, where it then hydrates per the ladder.
+const inbox: CardReceivedEvent[] = [
+  { credentialDid: 'did:cid:vc-lease-passed', schemaDid: 'did:cid:schema-lease', from: 'did:cid:demo-member-bob', verified: true, receivedAt: '2026-07-25T08:30:00Z', owner: 'did:cid:demo-warden' },
+  { credentialDid: 'did:cid:vc-endorse-passed', schemaDid: 'did:cid:schema-endorse', from: 'did:cid:demo-member-carol', verified: false, receivedAt: '2026-07-25T09:05:00Z', owner: 'did:cid:demo-warden' },
+];
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
@@ -141,7 +151,16 @@ export const mockSource: DataSource = {
     return { ack: { credentialDid: req.credentialDid, accepted: true } };
   },
   async inbound(): Promise<CardReceivedEvent[]> {
-    return [];
+    return [...inbox];
+  },
+  async acceptCard(credentialDid): Promise<void> {
+    const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);
+    if (idx < 0) throw new Error(`not in inbound queue: ${credentialDid}`);
+    const [c] = inbox.splice(idx, 1);
+    if (!c) throw new Error(`not in inbound queue: ${credentialDid}`);
+    // Imported on accept — the recipient's Warden classifies it. LOW in the mock so the accepted card
+    // reveals a face at STANDING (a MEDIUM+ import would land obsidian until a step-up, also correct).
+    vault.push({ id: c.credentialDid, kind: 'document', sensitivity: 1, sensitivityName: 'LOW', observedAt: c.receivedAt });
   },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.

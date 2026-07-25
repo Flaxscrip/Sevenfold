@@ -24,7 +24,8 @@ import { LatticePanel } from './lattice';
 import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard } from './oracle';
 import { TriageCard } from './triage';
-import { liveSource, loadFaces, type CardFace, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { InboundCard } from './inbound';
+import { liveSource, loadFaces, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -35,8 +36,9 @@ const IS_LIVE = source === liveSource;
 // PUBLIC/LOW faces, obsidian above. A live Signet step-up (production wiring) would raise this.
 const SESSION_TIER = 1;
 
-// Events that mean "the vault or queue changed underneath us" — refetch when they arrive.
-const REFRESH_EVENTS = new Set(['triage-confirmed', 'submission-stored']);
+// Events that mean "the vault or queue changed underneath us" — refetch when they arrive. `card-received`
+// (kebab, the Warden's SSE convention) fires when a counterparty passes us a card — refresh the inbound queue.
+const REFRESH_EVENTS = new Set(['triage-confirmed', 'submission-stored', 'card-received']);
 
 // Mark candidates the Table tracks — achievements over a saved-query kind. Small demo thresholds; the
 // Warden re-counts on claim. (A Mark is claimed, never imposed — §5.)
@@ -53,6 +55,8 @@ export function App(): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<WardenSnapshot | null>(null);
   const [faces, setFaces] = useState<Record<string, CardFace>>({});
   const [queue, setQueue] = useState<TriageItem[]>([]);
+  // Cards passed from other Sovereigns' nodes — pending-inbound, born obsidian until accept.
+  const [inbound, setInbound] = useState<CardReceivedEvent[]>([]);
   // Decks, the selected deck, and theme are client-side game-state (localStorage), not Warden data.
   const [decks, setDecks] = useState<Deck[]>(() => loadDecks());
   const [selectedDeck, setSelectedDeck] = useState<string | null>(() => loadTableState()?.openDecks[0] ?? null);
@@ -75,13 +79,14 @@ export function App(): React.JSX.Element {
   // Pull the whole Warden surface: vault snapshot, every card's face (at the session tier), the queue,
   // and Mark progress. Decks/theme/table-state are client-side, not fetched here.
   const refresh = useCallback(async () => {
-    const [snap, q, mk] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES)]);
+    const [snap, q, mk, inb] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES), source.inbound()]);
     // Faces rebuilt fresh from THIS snapshot's visible set — a session change leaves no prior-member
     // residue (the whole map is replaced).
     const faceMap = await loadFaces(source.faces, snap.vault, SESSION_TIER);
     setSnapshot(snap);
     setQueue(q);
     setMarks(mk);
+    setInbound(inb);
     setFaces(faceMap);
   }, []);
 
@@ -132,6 +137,21 @@ export function App(): React.JSX.Element {
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [queue, bus, refresh]);
+
+  // Accept a passed card: the Warden imports it into the vault (verify already happened at delivery, in a
+  // DMZ), it leaves the inbound queue, and the imported card flips into the spread via `card:reveal`.
+  const acceptInbound = useCallback(
+    async (evt: CardReceivedEvent) => {
+      try {
+        await source.acceptCard(evt.credentialDid);
+        bus.emit('card:reveal', { cardId: evt.credentialDid });
+        await refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [bus, refresh],
+  );
 
   // Decks persist to browser storage (client-side game-state) — upsert by name, discrete edits.
   const createDeck = useCallback((deck: Deck) => {
@@ -276,6 +296,19 @@ export function App(): React.JSX.Element {
           </div>
         )}
       </section>
+
+      {inbound.length > 0 && (
+        <section className="triage-tray inbound-tray">
+          <div className="tray-head">
+            <h2>Passed to you — {inbound.length} inbound</h2>
+          </div>
+          <div className="spread">
+            {inbound.map((evt) => (
+              <InboundCard key={evt.credentialDid} evt={evt} onAccept={() => void acceptInbound(evt)} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {queue.length > 0 && (
         <section className="triage-tray">

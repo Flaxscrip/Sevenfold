@@ -89,6 +89,10 @@ export interface DataSource {
   passCard(req: CardPassRequest): Promise<CardPassResponse>;
   /** Pending-inbound: cards passed from other nodes, awaiting the member's accept (rendered born-obsidian). */
   inbound(): Promise<CardReceivedEvent[]>;
+  /** Accept a pending-inbound card — the Warden imports it into the vault (+ optional KB ingest) and it
+   *  leaves the inbound queue. Needs `POST /api/card/accept` (Hearthold follow-up — the endpoint is the
+   *  named "import on accept" gesture; requested in `HEARTHOLD-ASK-card-accept.md`). */
+  acceptCard(credentialDid: string): Promise<void>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -228,6 +232,11 @@ export const liveSource: DataSource = {
   // at that member's own Signet before delivery. The credential keeps its original issuer signature.
   passCard: (req) => post<CardPassResponse>('/api/card/pass', req satisfies CardPassRequest),
   inbound: async () => (await get<InboundCardsResponse>('/api/card/inbound')).inbound,
+  // The import-on-accept gesture. `POST /api/card/accept` is a Hearthold follow-up (v1 stops at
+  // verify+queue) — we ignore the response body and refresh, tolerant of its final shape.
+  acceptCard: async (credentialDid) => {
+    await post<unknown>('/api/card/accept', { credentialDid });
+  },
   subscribe(onEvent) {
     // EventSource can't set headers, so the session rides as a query param for the server's audience
     // filter (Phase 3). Harmless if the server keys the stream some other way.
