@@ -184,6 +184,11 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .member-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink); border: 1px solid var(--accent); border-radius: 20px; padding: 4px 6px 4px 12px; }
 .logout-btn { background: none; border: 1px solid var(--deck-edge); color: var(--ink-dim); border-radius: 16px; padding: 3px 10px; cursor: pointer; font-size: 11px; }
 
+/* Require-session gate — the login is the front door; no data until identity is proven. */
+.login-gate { max-width: 460px; margin: 12vh auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.login-gate .gate-lead { font-family: var(--font-display); font-size: 18px; color: var(--ink); margin: 0; }
+.login-gate .gate-sub { font-size: 13px; color: var(--ink-dim); margin: 0 0 8px; line-height: 1.5; }
+
 /* Reveal a MEDIUM+ card via a Signet step-up (obsidian → face). */
 .reveal-btn { width: 100%; margin-top: 8px; background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 14px; padding: 5px 10px; cursor: pointer; font-size: 11px; }
 .reveal-btn:disabled { opacity: 0.6; cursor: default; }

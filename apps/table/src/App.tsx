@@ -25,7 +25,7 @@ import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard, type PassStatus } from './oracle';
 import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
-import { liveSource, loadFaces, login, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -78,6 +78,8 @@ export function App(): React.JSX.Element {
   // The authenticated session member (live only). null = the Sovereign's default home view (no session).
   const [member, setMember] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
+  const [sessionRequired, setSessionRequired] = useState(false);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -86,15 +88,25 @@ export function App(): React.JSX.Element {
   // Pull the whole Warden surface: vault snapshot, every card's face (at the session tier), the queue,
   // and Mark progress. Decks/theme/table-state are client-side, not fetched here.
   const refresh = useCallback(async () => {
-    const [snap, q, mk, inb] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES), source.inbound()]);
-    // Faces rebuilt fresh from THIS snapshot's visible set — a session change leaves no prior-member
-    // residue (the whole map is replaced).
-    const faceMap = await loadFaces(source.faces, snap.vault, SESSION_TIER);
-    setSnapshot(snap);
-    setQueue(q);
-    setMarks(mk);
-    setInbound(inb);
-    setFaces(faceMap);
+    try {
+      const [snap, q, mk, inb] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES), source.inbound()]);
+      // Faces rebuilt fresh from THIS snapshot's visible set — a session change leaves no prior-member
+      // residue (the whole map is replaced).
+      const faceMap = await loadFaces(source.faces, snap.vault, SESSION_TIER);
+      setSnapshot(snap);
+      setQueue(q);
+      setMarks(mk);
+      setInbound(inb);
+      setFaces(faceMap);
+      setSessionRequired(false);
+    } catch (e) {
+      // A require-session node refuses unauthenticated reads — show the login gate, not an error banner.
+      if (e instanceof SessionRequiredError) {
+        setSessionRequired(true);
+        return;
+      }
+      throw e; // genuine failures propagate to the caller's catch
+    }
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -151,10 +163,11 @@ export function App(): React.JSX.Element {
   // (P2) folds over; here it drives the booster-pack reveal.
   useEffect(() => bus.on('card:reveal', ({ cardId }) => setRevealed((prev) => new Set(prev).add(cardId))), [bus]);
 
-  // Live stream: a new observation (submission-stored) or a confirm elsewhere means refetch.
+  // Live stream: a new observation (submission-stored) or a confirm elsewhere means refetch. Re-subscribe
+  // on `member` change so the SSE carries the session token (audience filter) after a login/logout.
   useEffect(() => source.subscribe((e) => {
     if (REFRESH_EVENTS.has(e.type)) void refresh().catch(() => undefined);
-  }), [refresh]);
+  }), [refresh, member]);
 
   const confirm = useCallback(
     async (item: TriageItem, sensitivity: number) => {
@@ -343,6 +356,28 @@ export function App(): React.JSX.Element {
     }
     return s;
   }, [revealed, axes]);
+
+  // A require-session node refused an unauthenticated read: the login IS the front door. Gate the whole
+  // Table — no frames, no metadata — until identity is proven. (Hearthold's require-session mode.)
+  if (IS_LIVE && sessionRequired && !member) {
+    return (
+      <div className="app">
+        <header>
+          <h1>
+            Sevenfold <small>The Table · live</small>
+          </h1>
+        </header>
+        <section className="login-gate">
+          <p className="gate-lead">This Table requires a session.</p>
+          <p className="gate-sub">Log in as a member — approve on your Signet. Nothing is shown until identity is proven.</p>
+          <button className="login-btn" onClick={() => void logIn()} disabled={loggingIn}>
+            {loggingIn ? 'Approve on your Signet…' : 'Log in'}
+          </button>
+          {error && <p className="error">{error}</p>}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="app">

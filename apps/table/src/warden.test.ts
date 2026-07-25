@@ -4,10 +4,10 @@
  * approval prompt per card the moment a member logs in. Bulk load hydrates only what the session clears
  * without a step-up (≤ LOW); MEDIUM+ stay obsidian and are revealed one at a time by a deliberate gesture.
  */
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { SENSITIVITY_NAMES, type VaultItem } from '@hearthold/control-types';
 
-import { loadFaces, type CardFace, type FaceClient } from './warden';
+import { liveSource, loadFaces, SessionRequiredError, type CardFace, type FaceClient } from './warden';
 
 const item = (id: string, sensitivity: number): VaultItem => ({
   id,
@@ -32,5 +32,19 @@ describe('loadFaces — no step-up flood', () => {
 
     expect(requested.sort()).toEqual(['low', 'pub']); // MEDIUM+ never requested → no step-up fired
     expect(Object.keys(map).sort()).toEqual(['low', 'pub']);
+  });
+});
+
+describe('a require-session node — HTTP 401 surfaces as SessionRequiredError (login gate, not error)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('a 401 from a scoped read throws SessionRequiredError', async () => {
+    vi.stubGlobal('fetch', async () => ({ status: 401, json: async () => ({ ok: false, error: 'log in — this node requires a session' }) }));
+    await expect(liveSource.snapshot()).rejects.toBeInstanceOf(SessionRequiredError);
+  });
+
+  test('a normal 200 is unwrapped as data, not an error', async () => {
+    vi.stubGlobal('fetch', async () => ({ status: 200, json: async () => ({ ok: true, vault: [], delegations: [], status: {} }) }));
+    await expect(liveSource.snapshot()).resolves.toMatchObject({ vault: [] });
   });
 });

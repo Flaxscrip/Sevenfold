@@ -154,6 +154,15 @@ function authHeaders(): Record<string, string> {
   return sessionToken ? { [HEARTHOLD_SESSION_HEADER]: sessionToken } : {};
 }
 
+/** Thrown on an HTTP 401 — a require-session node refusing an unauthenticated (or expired) scoped read.
+ *  The caller renders a "log in" gate, NOT a generic error banner (Hearthold `d7ea146`). */
+export class SessionRequiredError extends Error {
+  constructor() {
+    super('log in — this node requires a session');
+    this.name = 'SessionRequiredError';
+  }
+}
+
 function unwrap<T>(r: ApiResult<T>): T {
   if (!r.ok) throw new Error(r.error);
   const { ok: _ok, ...rest } = r;
@@ -161,7 +170,9 @@ function unwrap<T>(r: ApiResult<T>): T {
 }
 
 async function get<T>(path: string): Promise<T> {
-  return unwrap<T>((await (await fetch(`${BASE}${path}`, { headers: authHeaders() })).json()) as ApiResult<T>);
+  const res = await fetch(`${BASE}${path}`, { headers: authHeaders() });
+  if (res.status === 401) throw new SessionRequiredError();
+  return unwrap<T>((await res.json()) as ApiResult<T>);
 }
 
 async function post<T>(path: string, body: unknown, base: string = BASE): Promise<T> {
@@ -170,6 +181,7 @@ async function post<T>(path: string, body: unknown, base: string = BASE): Promis
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body),
   });
+  if (res.status === 401) throw new SessionRequiredError();
   return unwrap<T>((await res.json()) as ApiResult<T>);
 }
 
