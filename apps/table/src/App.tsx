@@ -25,7 +25,7 @@ import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard, type PassStatus } from './oracle';
 import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
-import { liveSource, loadFaces, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { liveSource, loadFaces, login, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -73,6 +73,9 @@ export function App(): React.JSX.Element {
   const [pass, setPass] = useState<PassStatus | null>(null);
   const [theme, setTheme] = useState<Theme>(() => loadTheme() ?? 'hearth');
   const [error, setError] = useState<string | null>(null);
+  // The authenticated session member (live only). null = the Sovereign's default home view (no session).
+  const [member, setMember] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -104,6 +107,42 @@ export function App(): React.JSX.Element {
 
   useEffect(() => {
     void refresh().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [refresh]);
+
+  // Restore a persisted session — a bearer token in sessionStorage survives a reload within the tab.
+  useEffect(() => {
+    if (!IS_LIVE) return;
+    void login.whoami().then((w) => { if (w) setMember(w.did); }).catch(() => undefined);
+  }, []);
+
+  // ── Control-plane login (live only). The browser stays keyless: it relays the Warden's challenge to the
+  // member's Signet, which signs it after the member approves (PIN) on their own approver. `authenticate`
+  // blocks on that human step, so the button shows an "approve on your Signet" pending state meanwhile.
+  const logIn = useCallback(async () => {
+    setLoggingIn(true);
+    setError(null);
+    try {
+      const r = await login.authenticate();
+      if ('declined' in r) {
+        setError('login declined at the Signet');
+        return;
+      }
+      setMember(r.did);
+      await refresh(); // re-fetch scoped, server-side, to the session member
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoggingIn(false);
+    }
+  }, [refresh]);
+
+  const logOut = useCallback(async () => {
+    try {
+      await login.logout();
+    } finally {
+      setMember(null);
+      await refresh();
+    }
   }, [refresh]);
 
   // `card:reveal` marks a card for the flip-in animation. The bus is the kernel seam a future Lattice
@@ -282,6 +321,19 @@ export function App(): React.JSX.Element {
           Sevenfold <small>The Table {IS_LIVE ? '· live' : '· demo vault'}</small>
         </h1>
         <div className="header-controls">
+          {IS_LIVE &&
+            (member ? (
+              <span className="member-badge" title={member}>
+                <span aria-hidden="true">◈</span> {member.slice(0, 12)}…{member.slice(-6)}
+                <button className="logout-btn" onClick={() => void logOut()}>
+                  Log out
+                </button>
+              </span>
+            ) : (
+              <button className="login-btn" onClick={() => void logIn()} disabled={loggingIn} title="Log in as a member — approve on your Signet">
+                {loggingIn ? 'Approve on your Signet…' : 'Log in'}
+              </button>
+            ))}
           <button className="save-table" onClick={saveTable} title={savedAt ? `last saved ${new Date(savedAt).toLocaleTimeString()}` : 'not yet saved'}>
             Save Table{savedAt ? ' ✓' : ''}
           </button>

@@ -41,6 +41,8 @@ import type {
   InboundCardsResponse,
   LoginStartResponse,
   LoginCompleteResponse,
+  LoginSignRequest,
+  LoginSignResponse,
   WhoamiResponse,
   LogoutResponse,
 } from '@hearthold/control-types';
@@ -117,6 +119,9 @@ export async function loadFaces(faces: FaceClient, vault: readonly VaultItem[], 
 }
 
 const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http://127.0.0.1:4310';
+// The Signet daemon (the member's second factor) — a SEPARATE origin from the Warden. Login's middle hop
+// (sign the challenge) goes here; the browser stays keyless — the Signet signs, human-gated by PIN.
+const SIGNET_BASE = (import.meta.env.VITE_SIGNET_URL as string | undefined) ?? 'http://127.0.0.1:4311';
 
 // ── Control-plane session (Phase 2/3). The DTOs are published in `@hearthold/control-types` (Hearthold
 // `7029ea4`); we consume them directly (no local placeholders). The member's OWN wallet/Signet produces
@@ -154,8 +159,8 @@ async function get<T>(path: string): Promise<T> {
   return unwrap<T>((await (await fetch(`${BASE}${path}`, { headers: authHeaders() })).json()) as ApiResult<T>);
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+async function post<T>(path: string, body: unknown, base: string = BASE): Promise<T> {
+  const res = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body),
@@ -170,15 +175,31 @@ async function post<T>(path: string, body: unknown): Promise<T> {
  * client-asserted — this is what lets us drop `VITE_SOVEREIGN_DID` and act *as* a member.
  */
 export const login = {
-  /** Ask the Warden to mint a login challenge for the member to sign. */
+  /** Ask the Warden to mint a login challenge for the member to sign (purpose `hearthold-control`). */
   async start(callback?: string): Promise<string> {
     return (await post<LoginStartResponse>('/api/login/start', callback ? { callback } : {})).challenge;
+  },
+  /** Relay the challenge to the member's Signet (`:4311`). This call BLOCKS until the member approves on
+   *  their own Signet approver (PIN-gated) — the browser never signs — then returns the response DID or a
+   *  decline. The Signet refuses any challenge whose purpose isn't `hearthold-control`. */
+  async sign(challenge: string): Promise<LoginSignResponse> {
+    return post<LoginSignResponse>('/api/login/sign', { challenge } satisfies LoginSignRequest, SIGNET_BASE);
   },
   /** Submit the member-signed response; on success the token is stored and sent on every subsequent call. */
   async complete(response: string): Promise<LoginCompleteResponse> {
     const res = await post<LoginCompleteResponse>('/api/login/complete', { response });
     setSessionToken(res.token);
     return res;
+  },
+  /** Full keyless login: mint a challenge (Warden) → member approves + signs on their Signet → issue a
+   *  session token (Warden). The browser only relays; keys never leave the Signet. Returns the proven
+   *  member DID, or `{ declined: true }` if the member declined at the Signet. */
+  async authenticate(): Promise<{ did: string; expiresAt: string } | { declined: true }> {
+    const challenge = await this.start();
+    const signed = await this.sign(challenge);
+    if ('declined' in signed) return { declined: true };
+    const res = await this.complete(signed.response);
+    return { did: res.did, expiresAt: res.expiresAt };
   },
   /** The current session member, or null if not (or no longer) logged in; drops a stale token. */
   async whoami(): Promise<WhoamiResponse | null> {
