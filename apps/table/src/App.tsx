@@ -210,10 +210,10 @@ export function App(): React.JSX.Element {
   );
 
   // Reveal an obsidian MEDIUM+ card: request its face on demand. The Warden turns this into a REAL step-up
-  // to the member's Signet (server-side; the client tier is ignored). On approval the face returns granted
-  // and flips in; a refusal stays obsidian with the Warden's reason. Face state only (never persisted, G2);
-  // a later refresh re-gates it. NOTE: today the face endpoint's step-up caps at CHALLENGE, so only MEDIUM
-  // reveals live — HIGH/SEALED refuse until Hearthold escalates (HEARTHOLD-ASK-face-tier-escalation.md).
+  // to the member's Signet (server-side; the client tier is ignored), escalated to the card's REQUIRED tier
+  // — MEDIUM→CHALLENGE, HIGH→HUMAN, SEALED→MULTIFACTOR (Hearthold `5712cd1`). On approval the face returns
+  // granted and flips in; a decline/refusal stays obsidian with the Warden's reason. Face state only (never
+  // persisted, G2); a later refresh re-gates it.
   const revealCard = useCallback(
     async (item: VaultItem) => {
       setRevealing((prev) => new Set(prev).add(item.id));

@@ -113,10 +113,14 @@ export function Card({
           <span className="sens">{item.sensitivityName}</span>
         </div>
 
-        {sealed ? (
-          <ObsidianFace label="Sealed — hidden until the ladder clears (MULTIFACTOR)" />
-        ) : face?.granted ? (
+        {face?.granted ? (
+          // A GRANTED face renders even for a SEALED card: the Warden released it only after an explicit
+          // MULTIFACTOR step-up + the member's proof-of-human consent ("Reveal a SEALED card face"). G1 is
+          // still honored — the veracity border/tier badge/axes pips stay suppressed (displayVeracity is
+          // null for SEALED; see `verClass` and the badge below); only the authorized content shows.
           <GrantedFace face={face} />
+        ) : sealed ? (
+          <ObsidianFace label="Sealed — hidden until the ladder clears (MULTIFACTOR)" />
         ) : (
           <ObsidianFace label={face && !face.granted ? face.reason : 'Face not shown'} />
         )}

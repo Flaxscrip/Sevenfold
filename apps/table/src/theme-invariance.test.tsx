@@ -46,6 +46,9 @@ const FIXTURES: Record<string, Fixture> = {
   // (the G1-exemption case: obsidian, yet scope must render — Fable spec §4).
   privateLow: { item: mkItem('e', 'location', 1, 'LOW', 'private'), face: granted('e', 1, 'LOW') },
   sealedShared: { item: mkItem('f', 'document', 4, 'SEALED', 'shared'), face: refused('f', 4, 'SEALED') },
+  // A SEALED card the member REVEALED via a MULTIFACTOR step-up: the Warden granted the face, so its
+  // content shows — but the veracity decorations G1 governs stay suppressed.
+  sealedGranted: { item: mkItem('g', 'document', 4, 'SEALED'), face: granted('g', 4, 'SEALED') },
 };
 
 const THEMES = ['hearth', 'ledger'] as const;
@@ -85,6 +88,15 @@ describe('rendering is theme-invariant', () => {
       expect(s.cardClasses, `${theme}: no veracity border on a sealed card`).toBe('');
       expect(s.badgeTier, `${theme}: no tier/royal marker on a sealed card`).toBeNull();
       expect(s.faceState, `${theme}: sealed face is obsidian`).toBe('obsidian');
+    }
+  });
+
+  test('a granted SEALED face shows its content, but veracity decorations stay suppressed (G1 holds post-reveal)', () => {
+    for (const theme of THEMES) {
+      const s = semanticOf(render(theme, FIXTURES.sealedGranted as Fixture));
+      expect(s.faceState, `${theme}: an authorized SEALED reveal renders content`).toBe('content');
+      expect(s.cardClasses, `${theme}: still no veracity border on a SEALED card`).toBe('');
+      expect(s.badgeTier, `${theme}: still no tier/royal marker on a SEALED card`).toBeNull();
     }
   });
 
