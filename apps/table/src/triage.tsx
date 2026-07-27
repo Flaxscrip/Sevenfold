@@ -12,12 +12,14 @@ import type { TriageItem } from './warden';
 export function TriageCard({
   item,
   onConfirm,
+  pending,
 }: {
   item: TriageItem;
   onConfirm: (sensitivity: number) => void;
+  /** The confirm is in flight — a declassification co-signs at the owner's Signet (blocks). */
+  pending?: boolean;
 }): React.JSX.Element {
   const [sensitivity, setSensitivity] = useState<number>(item.proposedSensitivity);
-  const [busy, setBusy] = useState(false);
 
   return (
     <div className="card triage">
@@ -47,7 +49,7 @@ export function TriageCard({
         <div className="triage-controls">
           <label>
             reveal as
-            <select value={sensitivity} onChange={(e) => setSensitivity(Number(e.target.value))} disabled={busy}>
+            <select value={sensitivity} onChange={(e) => setSensitivity(Number(e.target.value))} disabled={pending}>
               {SENSITIVITY_NAMES.map((n, i) => (
                 <option key={n} value={i}>
                   {n}
@@ -56,15 +58,8 @@ export function TriageCard({
               ))}
             </select>
           </label>
-          <button
-            className="confirm"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              onConfirm(sensitivity);
-            }}
-          >
-            Confirm
+          <button className="confirm" disabled={pending} onClick={() => onConfirm(sensitivity)}>
+            {pending ? 'Approve on your Signet…' : 'Confirm'}
           </button>
         </div>
 

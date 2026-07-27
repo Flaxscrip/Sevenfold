@@ -66,6 +66,8 @@ export function App(): React.JSX.Element {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   // Cards with a step-up reveal in flight (the member is approving on their Signet).
   const [revealing, setRevealing] = useState<Set<string>>(new Set());
+  // Triage items whose confirm is in flight — a downgrade co-signs at the member's Signet (blocks).
+  const [confirming, setConfirming] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<RecallResultView | null>(null);
   // A "Divine deeper" step-up (recall over MEDIUM+) is in flight — the member is approving on their Signet.
@@ -90,25 +92,33 @@ export function App(): React.JSX.Element {
   // Pull the whole Warden surface: vault snapshot, every card's face (at the session tier), the queue,
   // and Mark progress. Decks/theme/table-state are client-side, not fetched here.
   const refresh = useCallback(async () => {
+    // Snapshot first — it IS the gate. A require-session node 401s it → show the login gate and stop before
+    // the other scoped reads (marks/claimable is session-gated through the same viewer; racing it in a
+    // Promise.all would muddy which rejection we see).
+    let snap: WardenSnapshot;
     try {
-      const [snap, q, mk, inb] = await Promise.all([source.snapshot(), source.triage(), source.claimableMarks(MARK_CANDIDATES), source.inbound()]);
-      // Faces rebuilt fresh from THIS snapshot's visible set — a session change leaves no prior-member
-      // residue (the whole map is replaced).
-      const faceMap = await loadFaces(source.faces, snap.vault, SESSION_TIER);
-      setSnapshot(snap);
-      setQueue(q);
-      setMarks(mk);
-      setInbound(inb);
-      setFaces(faceMap);
-      setSessionRequired(false);
+      snap = await source.snapshot();
     } catch (e) {
-      // A require-session node refuses unauthenticated reads — show the login gate, not an error banner.
       if (e instanceof SessionRequiredError) {
         setSessionRequired(true);
         return;
       }
       throw e; // genuine failures propagate to the caller's catch
     }
+    setSessionRequired(false);
+    // Snapshot cleared → the rest of the scoped reads are safe to run together. Faces rebuilt fresh from
+    // THIS snapshot's visible set (a session change leaves no prior-member residue — the map is replaced).
+    const [q, mk, inb, faceMap] = await Promise.all([
+      source.triage(),
+      source.claimableMarks(MARK_CANDIDATES),
+      source.inbound(),
+      loadFaces(source.faces, snap.vault, SESSION_TIER),
+    ]);
+    setSnapshot(snap);
+    setQueue(q);
+    setMarks(mk);
+    setInbound(inb);
+    setFaces(faceMap);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -173,12 +183,23 @@ export function App(): React.JSX.Element {
 
   const confirm = useCallback(
     async (item: TriageItem, sensitivity: number) => {
+      // Confirming below the artefact's stored (fail-safe) sensitivity is a declassification — the Warden
+      // now co-signs it at the owner's Signet (blocks). On decline/timeout the confirm throws and the item
+      // stays quarantined; we re-enable the card and surface why.
+      setConfirming((p) => new Set(p).add(item.artefactId));
+      setError(null);
       try {
         await source.confirmTriage(item.artefactId, sensitivity);
         bus.emit('card:reveal', { cardId: item.artefactId }); // kernel event on confirm
         await refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setConfirming((p) => {
+          const n = new Set(p);
+          n.delete(item.artefactId);
+          return n;
+        });
       }
     },
     [bus, refresh],
@@ -485,13 +506,13 @@ export function App(): React.JSX.Element {
         <section className="triage-tray">
           <div className="tray-head">
             <h2>Triage — {queue.length} obsidian</h2>
-            <button className="confirm-all" onClick={() => void confirmAll()}>
+            <button className="confirm-all" onClick={() => void confirmAll()} title="Each declassification is co-signed at your Signet — expect an approval per card">
               Confirm all (as proposed)
             </button>
           </div>
           <div className="spread">
             {queue.map((item) => (
-              <TriageCard key={item.artefactId} item={item} onConfirm={(s) => void confirm(item, s)} />
+              <TriageCard key={item.artefactId} item={item} onConfirm={(s) => void confirm(item, s)} pending={confirming.has(item.artefactId)} />
             ))}
           </div>
         </section>
