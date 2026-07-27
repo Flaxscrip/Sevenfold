@@ -11,6 +11,7 @@ features are live-absent even though the code shipped and our client consumes th
 | `5712cd1` | card-face step-up **escalates** to the required tier (HIGH→HUMAN, SEALED→MULTIFACTOR) | a HIGH reveal refuses after approval: *"tier 2 cannot clear sensitivity 3"* — still the old CHALLENGE cap |
 | `d7ea146` | **`HEARTHOLD_REQUIRE_SESSION`** (401 unauthenticated scoped reads; derived-on for multi-member) | the flag/derivation isn't in the running image, so there's no login gate to test |
 | `317cd64` | **recall sensitivity ceiling** (`/api/recall` defaults ≤LOW; MEDIUM+ needs `maxSensitivity` + a step-up) | the running daemon still has *no* recall ceiling — a bare session can have SEALED content summarized for free (the exact audit finding the commit fixed). Worth prioritizing for that reason. |
+| `9510166` | **L2 control-plane hardening** — `delegate` / `kb/grant` / `kb/revoke` were reachable **unauthenticated** (delegate minted an Emissary delegation for any DID!); now session + Signet co-sign. Plus triage-confirm co-signs declassification, `marks/claimable` session-gated + per-member. | the running daemon still exposes those grant routes unauthenticated — the most security-significant of the four. Same rebuild closes it. |
 
 Verified the escalation gap live: logged in through the real Signet flow, requested a HIGH card's face,
 approved the step-up on the Signet — the face still came back `granted:false, "tier 2 cannot clear
