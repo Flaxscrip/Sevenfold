@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { SENSITIVITY_NAMES, type VaultItem } from '@hearthold/control-types';
 
-import { liveSource, loadFaces, SessionRequiredError, type CardFace, type FaceClient } from './warden';
+import { liveSource, loadFaces, parseEventFrame, SessionRequiredError, type CardFace, type FaceClient } from './warden';
 
 const item = (id: string, sensitivity: number): VaultItem => ({
   id,
@@ -64,5 +64,18 @@ describe('recall ceiling — divine sends maxSensitivity only when a deeper band
 
     expect(bodies[0]).toEqual({ query: 'q' }); // no field → server keeps the ≤LOW default, no Signet tap
     expect(bodies[1]).toEqual({ query: 'q', maxSensitivity: 4 }); // explicit request → triggers the step-up
+  });
+});
+
+describe('parseEventFrame — the fetch-based SSE reader (private frames need the header, not a URL token)', () => {
+  test('extracts a ControlEvent from an unnamed data: frame', () => {
+    expect(parseEventFrame('data: {"type":"submission-stored","at":"t","data":{}}')?.type).toBe('submission-stored');
+  });
+  test('the event: hello heartbeat has no type (App ignores it)', () => {
+    expect(parseEventFrame('event: hello\ndata: {"at":"t"}')?.type).toBeUndefined();
+  });
+  test('a comment / dataless / malformed frame yields null, never a throw', () => {
+    expect(parseEventFrame(': keep-alive')).toBeNull();
+    expect(parseEventFrame('data: {oops')).toBeNull();
   });
 });

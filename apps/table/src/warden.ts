@@ -284,18 +284,59 @@ export const liveSource: DataSource = {
   acceptCard: async (credentialDid) => {
     await post<unknown>('/api/card/accept', { credentialDid });
   },
+  // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
+  // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
+  // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).
   subscribe(onEvent) {
-    // EventSource can't set headers, so the session rides as a query param for the server's audience
-    // filter (Phase 3). Harmless if the server keys the stream some other way.
-    const url = sessionToken ? `${BASE}/api/events?session=${encodeURIComponent(sessionToken)}` : `${BASE}/api/events`;
-    const es = new EventSource(url);
-    es.onmessage = (m: MessageEvent<string>) => {
-      try {
-        onEvent(JSON.parse(m.data) as ControlEvent);
-      } catch {
-        /* ignore malformed frames */
+    const controller = new AbortController();
+    let closed = false;
+
+    const run = async (): Promise<void> => {
+      let backoff = 1000;
+      while (!closed) {
+        try {
+          const res = await fetch(`${BASE}/api/events`, { headers: { ...authHeaders(), Accept: 'text/event-stream' }, signal: controller.signal });
+          if (!res.ok || !res.body) throw new Error(`events ${res.status}`);
+          backoff = 1000; // reset on a clean connect
+          const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buf = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += value;
+            // SSE frames are blank-line-separated; the server writes unnamed `data: <json>` frames.
+            for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
+              const evt = parseEventFrame(buf.slice(0, i));
+              if (evt) onEvent(evt);
+              buf = buf.slice(i + 2);
+            }
+          }
+        } catch {
+          if (closed) return; // aborted on unsubscribe
+        }
+        if (closed) return;
+        await new Promise((r) => setTimeout(r, backoff)); // reconnect with capped backoff
+        backoff = Math.min(backoff * 2, 15000);
       }
     };
-    return () => es.close();
+
+    void run();
+    return () => {
+      closed = true;
+      controller.abort();
+    };
   },
 };
+
+/** Parse one SSE frame → its `ControlEvent`. The control server writes unnamed `data: <json>` frames whose
+ *  JSON carries `type`; the `event: hello` heartbeat has no `type` (App ignores it). Returns null on a
+ *  comment/malformed/dataless frame. */
+export function parseEventFrame(frame: string): ControlEvent | null {
+  const m = /^data:\s?(.*)$/m.exec(frame);
+  if (!m || m[1] === undefined) return null;
+  try {
+    return JSON.parse(m[1]) as ControlEvent;
+  } catch {
+    return null;
+  }
+}
