@@ -88,7 +88,7 @@ export function householdSource(sessionDid: string): DataSource {
     async confirmTriage(): Promise<TriageItem> {
       throw new Error('household mock: triage confirm not exercised');
     },
-    async divine(query): Promise<RecallResultView> {
+    async divine(query, _maxSensitivity): Promise<RecallResultView> {
       return {
         query,
         answer: `(household demo answer, session ${sessionDid})`,

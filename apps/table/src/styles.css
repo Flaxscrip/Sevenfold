@@ -229,7 +229,10 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .draft-cites ul { margin: 0; padding-left: 14px; }
 .draft-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 8px; }
 .machine { font-size: 8px; color: var(--ink-dim); font-style: italic; }
+.draft-actions { display: flex; align-items: center; gap: 6px; }
 .forge { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 14px; padding: 5px 11px; cursor: pointer; font-size: 11px; white-space: nowrap; }
+.deepen { background: none; border: 1px solid var(--deck-edge); color: var(--ink-dim); border-radius: 14px; padding: 5px 11px; cursor: pointer; font-size: 11px; white-space: nowrap; }
+.deepen:disabled { opacity: 0.6; cursor: default; }
 
 /* Attestation scroll — single-use, expiring; burns on play. */
 .card.scroll { border: 2px solid var(--ver-uncommon); width: 300px; }

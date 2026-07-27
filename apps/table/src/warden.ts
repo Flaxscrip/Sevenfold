@@ -27,6 +27,7 @@ import type {
   ProofRecord,
   ProveRequest,
   ProveResponse,
+  RecallRequest,
   RecallResponse,
   RecallResultView,
   TriageConfirmRequest,
@@ -76,8 +77,11 @@ export interface DataSource {
   triage(): Promise<TriageItem[]>;
   /** Confirm a quarantined artefact at a chosen sensitivity — the human gesture IS the reveal. */
   confirmTriage(artefactId: string, sensitivity: number): Promise<TriageItem>;
-  /** Divination — a free, local recall answer (machine-derived, never leaves the house). */
-  divine(query: string): Promise<RecallResultView>;
+  /** Divination — a local recall answer (machine-derived, never leaves the house). `maxSensitivity`
+   *  requests a band above the default ≤LOW; MEDIUM+ triggers a REAL step-up to the member's Signet
+   *  (blocks), and the answer is ceilinged server-side to what the achieved tier clears (Hearthold
+   *  `317cd64`). Omit for a free, no-step-up ≤LOW answer. */
+  divine(query: string, maxSensitivity?: number): Promise<RecallResultView>;
   /** Forge a divination into a single-use Attestation scroll (Signet-stepped for MEDIUM+). */
   forge(input: ForgeInput): Promise<ProofRecord>;
   /** Present a scroll to a verifier — verifies once, then the single-use txn refuses (the burn). */
@@ -252,7 +256,12 @@ export const liveSource: DataSource = {
   triage: async () => (await get<TriageQueueResponse>('/api/triage')).queue,
   confirmTriage: async (artefactId, sensitivity) =>
     (await post<TriageConfirmResponse>('/api/triage/confirm', { artefactId, sensitivity } satisfies TriageConfirmRequest)).item,
-  divine: async (query) => (await post<RecallResponse>('/api/recall', { query })).result,
+  divine: async (query, maxSensitivity) => {
+    // Send maxSensitivity only when a deeper band is requested — asking for MEDIUM+ is what triggers the
+    // server-side step-up. A bare divination stays ≤LOW with no Signet tap.
+    const body: RecallRequest = maxSensitivity === undefined ? { query } : { query, maxSensitivity };
+    return (await post<RecallResponse>('/api/recall', body)).result;
+  },
   forge: async (input) => (await post<ProveResponse>('/api/forge', input satisfies ForgeInput)).proof,
   present: async (scroll) => {
     if (!scroll.credentialDid) throw new Error('this scroll has no credential to present (it was not granted)');

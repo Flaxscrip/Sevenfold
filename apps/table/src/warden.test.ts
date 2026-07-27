@@ -48,3 +48,21 @@ describe('a require-session node — HTTP 401 surfaces as SessionRequiredError (
     await expect(liveSource.snapshot()).resolves.toMatchObject({ vault: [] });
   });
 });
+
+describe('recall ceiling — divine sends maxSensitivity only when a deeper band is requested', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('a bare divination omits maxSensitivity (stays ≤LOW, no step-up); a deeper one requests the band', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return { status: 200, json: async () => ({ ok: true, result: { query: 'q', answer: '', citations: [], descriptionSource: 'machine-derived' } }) };
+    });
+
+    await liveSource.divine('q');
+    await liveSource.divine('q', 4);
+
+    expect(bodies[0]).toEqual({ query: 'q' }); // no field → server keeps the ≤LOW default, no Signet tap
+    expect(bodies[1]).toEqual({ query: 'q', maxSensitivity: 4 }); // explicit request → triggers the step-up
+  });
+});

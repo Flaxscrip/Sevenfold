@@ -18,7 +18,18 @@ export type PassStatus =
   | { phase: 'done'; ack: CardPassAck }
   | { phase: 'error'; message: string };
 
-export function DivinationCard({ draft, onForge }: { draft: RecallResultView; onForge: () => void }): React.JSX.Element {
+export function DivinationCard({
+  draft,
+  onForge,
+  onDeepen,
+  deepening,
+}: {
+  draft: RecallResultView;
+  onForge: () => void;
+  /** Re-run the recall over MEDIUM+ content — a real step-up to the member's Signet (live+logged-in, or mock). */
+  onDeepen?: () => void;
+  deepening?: boolean;
+}): React.JSX.Element {
   return (
     <div className="card v-draft draft">
       <div className="frame s-draft">
@@ -42,9 +53,17 @@ export function DivinationCard({ draft, onForge }: { draft: RecallResultView; on
         </div>
         <div className="draft-foot">
           <span className="machine">machine-derived · never leaves the house</span>
-          <button className="forge" onClick={onForge}>
-            Forge scroll →
-          </button>
+          <div className="draft-actions">
+            {/* Recall defaults to ≤LOW (Hearthold's recall ceiling); deepen to draw on MEDIUM+ under a step-up. */}
+            {onDeepen && (
+              <button className="deepen" disabled={deepening} onClick={onDeepen} title="Search MEDIUM+ notes — approve a step-up on your Signet">
+                {deepening ? 'Approve on your Signet…' : 'Divine deeper ⭘'}
+              </button>
+            )}
+            <button className="forge" onClick={onForge}>
+              Forge scroll →
+            </button>
+          </div>
         </div>
       </div>
     </div>

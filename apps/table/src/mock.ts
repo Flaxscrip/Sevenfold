@@ -91,14 +91,18 @@ export const mockSource: DataSource = {
     vault.push({ id: item.artefactId, kind: item.kind, sensitivity, sensitivityName: nameOf(sensitivity), observedAt: item.observedAt });
     return item;
   },
-  async divine(query): Promise<RecallResultView> {
+  async divine(query, maxSensitivity): Promise<RecallResultView> {
     const citations = vault
       .filter((v) => v.kind === 'location')
       .map((v) => ({ artefactId: v.id, kind: v.kind, observedAt: v.observedAt, score: 0.9 }));
+    // The mock simulates the recall ceiling: a deeper band (MEDIUM+) draws on more, so "Divine deeper"
+    // visibly changes the answer. Live, the Warden enforces this after a real step-up.
+    const deep = (maxSensitivity ?? 1) >= 2;
     return {
       query,
-      answer:
-        'Your location trail places you at Café Trieste around 12:40 on 2026-07-07 — the most likely lunch that day. Fallible; a merchant receipt would strengthen it.',
+      answer: deep
+        ? 'Your trail places you at Café Trieste ~12:40 on 2026-07-07, and a MEDIUM note (your home address) corroborates the neighbourhood. Fallible; a receipt would strengthen it.'
+        : 'Your location trail places you at Café Trieste around 12:40 on 2026-07-07 — the most likely lunch that day. Fallible; a merchant receipt would strengthen it.',
       citations,
       descriptionSource: 'machine-derived',
     };

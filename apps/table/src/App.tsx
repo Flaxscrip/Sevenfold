@@ -68,6 +68,8 @@ export function App(): React.JSX.Element {
   const [revealing, setRevealing] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<RecallResultView | null>(null);
+  // A "Divine deeper" step-up (recall over MEDIUM+) is in flight — the member is approving on their Signet.
+  const [deepening, setDeepening] = useState(false);
   const [scroll, setScroll] = useState<ProofRecord | null>(null);
   const [presented, setPresented] = useState<PresentResponse | null>(null);
   const [burned, setBurned] = useState(false);
@@ -291,6 +293,22 @@ export function App(): React.JSX.Element {
     }
   }, [query, bus]);
 
+  // Re-run the divination over sensitive content: request the top band (the Warden ceilings the answer to
+  // whatever the step-up actually clears). Blocks on the member's Signet tap — same UX as a card reveal.
+  const divineDeeper = useCallback(async () => {
+    if (!draft) return;
+    setDeepening(true);
+    setError(null);
+    try {
+      const result = await source.divine(draft.query, 4);
+      setDraft(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeepening(false);
+    }
+  }, [draft]);
+
   const forge = useCallback(async () => {
     if (!draft) return;
     try {
@@ -428,7 +446,14 @@ export function App(): React.JSX.Element {
         </form>
         {(draft || scroll) && (
           <div className="oracle-cards">
-            {draft && <DivinationCard draft={draft} onForge={() => void forge()} />}
+            {draft && (
+              <DivinationCard
+                draft={draft}
+                onForge={() => void forge()}
+                onDeepen={!IS_LIVE || member ? () => void divineDeeper() : undefined}
+                deepening={deepening}
+              />
+            )}
             {scroll && (
               <ScrollCard
                 scroll={scroll}
