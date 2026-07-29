@@ -6,8 +6,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 
-import { ScrollCard } from './oracle';
-import type { ProofRecord } from './warden';
+import { DivinationCard, ScrollCard } from './oracle';
+import type { ProofRecord, RecallResultView } from './warden';
 
 const scroll = (over: Partial<ProofRecord> = {}): ProofRecord => ({
   id: 'p1',
@@ -44,5 +44,33 @@ describe('ScrollCard — pass affordance (sent ≠ gone)', () => {
     );
     expect(html).toContain('not delivered');
     expect(html).toContain('schema unknown');
+  });
+
+  // Readable handover (Hearthold `2b717d5`): the pass offers provenance (default) vs readable, so the
+  // human deliberately chooses to disclose claims. Provenance is the safe default the co-sign never widens.
+  test('offers a provenance/readable toggle, defaulting to provenance', () => {
+    const html = renderToStaticMarkup(<ScrollCard scroll={scroll()} {...base} pass={null} />);
+    expect(html).toContain('readable-toggle');
+    expect(html).toContain('provenance only'); // the default label, not "claims disclosed"
+    expect(html).not.toContain('readable-toggle on'); // unchecked by default
+    expect(html).toContain('type="checkbox"');
+  });
+});
+
+const draft = (over: Partial<RecallResultView> = {}): RecallResultView => ({
+  query: 'where did I have lunch?',
+  answer: 'Café Trieste around 12:40.',
+  citations: [{ artefactId: 'a1', kind: 'location', observedAt: '2026-07-07T12:40:00Z', score: 0.9 }],
+  descriptionSource: 'machine-derived',
+  ...over,
+});
+
+describe('DivinationCard — forge, and forge FOR a peer', () => {
+  test('defaults to a self-forge ("Forge scroll"), with an optional forge-for-a-peer input', () => {
+    const html = renderToStaticMarkup(<DivinationCard draft={draft()} onForge={() => {}} />);
+    expect(html).toContain('Forge scroll'); // self-forge label when no recipient entered
+    expect(html).toContain('forge-recipient'); // the optional "forge for a peer" DID input
+    expect(html).toContain('forge for a peer');
+    expect(html).not.toContain('Forge for peer'); // becomes the label only once a recipient is typed (client state)
   });
 });

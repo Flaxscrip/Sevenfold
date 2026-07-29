@@ -46,13 +46,27 @@ export function InboundCard({
           <div className={`provenance ${evt.verified ? 'verified' : 'unverified'}`}>
             {evt.verified ? '✓ verified in DMZ' : '⚠ unverified provenance'}
           </div>
+          {/* contentReadable (Hearthold `2b717d5`, present iff verified) — does accepting yield the claims,
+              or only a chain-verified provenance reference (issuer + type)? A cross-node card is provenance
+              unless the sender shipped a recipient-sealed rendering / forged it for us. Never the claims here. */}
+          {evt.verified && (
+            <div className={`readability ${evt.contentReadable ? 'readable' : 'provenance-only'}`}>
+              {evt.contentReadable ? '◆ readable — claims included' : '◇ provenance only — issuer + type'}
+            </div>
+          )}
         </div>
 
         <div className="inbound-controls">
           <button
             className="accept"
             disabled={busy || !evt.verified}
-            title={evt.verified ? 'Accept — import into your vault and reveal' : 'Provenance not verified; not acceptable'}
+            title={
+              !evt.verified
+                ? 'Provenance not verified; not acceptable'
+                : evt.contentReadable
+                  ? 'Accept — import into your vault with its claims'
+                  : 'Accept — import a provenance reference (issuer + type; no claims) into your vault'
+            }
             onClick={() => {
               setBusy(true);
               onAccept();

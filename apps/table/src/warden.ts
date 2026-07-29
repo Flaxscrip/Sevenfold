@@ -63,7 +63,9 @@ export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
  * Note: decks + table-state are NOT here — they're client-side Sevenfold state (see `local.ts`), not
  * a Warden concern (decision #4 revision). The DataSource is the *Warden* control plane only.
  */
-export type ForgeInput = Pick<ProveRequest, 'claim' | 'kind' | 'from' | 'to'>;
+// `recipientDid` (Hearthold `2b717d5`) is the "forge FOR a peer" gesture: bind the scroll to that DID so
+// THEY can read it once passed — the forging member still co-signs at their own Signet. Omit ⇒ forge for self.
+export type ForgeInput = Pick<ProveRequest, 'claim' | 'kind' | 'from' | 'to' | 'recipientDid'>;
 
 export interface FaceClient {
   /** `tier` = the AuthzTier the session has satisfied (1=STANDING … 4=MULTIFACTOR); default STANDING. */
@@ -91,7 +93,9 @@ export interface DataSource {
   /** Claim a Mark — the Warden re-counts (never trusts a client count) and issues to the Sovereign. */
   claimMark(candidate: MarkCandidate): Promise<MarkClaimResult>;
   /** Pass a card to another Sovereign — the Warden delivers over DIDComm; a crosses-publication co-sign
-   *  fires at the session member's Signet server-side. "Sent ≠ gone": the sender keeps their copy. */
+   *  fires at the session member's Signet server-side. "Sent ≠ gone": the sender keeps their copy.
+   *  `req.readable` (default false) hands over the claims (a bigger disclosure the co-sign names); omitted/false
+   *  hands over a provenance-only reference (chain-verified issuer/type, no claims). Hearthold `2b717d5`. */
   passCard(req: CardPassRequest): Promise<CardPassResponse>;
   /** Pending-inbound: cards passed from other nodes, awaiting the member's accept (rendered born-obsidian). */
   inbound(): Promise<CardReceivedEvent[]>;

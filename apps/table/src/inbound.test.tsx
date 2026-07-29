@@ -44,4 +44,25 @@ describe('InboundCard — born obsidian (G1) + provenance gate', () => {
     expect(bad).toContain('disabled');
     expect(bad).toContain('unverified provenance');
   });
+
+  // contentReadable (Hearthold `2b717d5`, present iff verified): tells the member whether accepting yields
+  // the claims or only a chain-verified provenance reference. The badge is metadata — it never renders claims.
+  test('a provenance card (verified, no readable payload) badges "provenance only"', () => {
+    const html = renderToStaticMarkup(<InboundCard evt={evt({ verified: true, contentReadable: false })} onAccept={() => {}} />);
+    expect(html).toContain('provenance only');
+    expect(html).not.toContain('claims included');
+    expect(html).toContain('face obsidian'); // still born obsidian (G1) — the badge is not the content
+  });
+
+  test('a readable card (verified, sealed rendering) badges "readable — claims included"', () => {
+    const html = renderToStaticMarkup(<InboundCard evt={evt({ verified: true, contentReadable: true })} onAccept={() => {}} />);
+    expect(html).toContain('claims included');
+    expect(html).toContain('face obsidian'); // readability is pre-accept metadata; content still sealed until accept
+  });
+
+  test('an unverified card shows no readability badge (contentReadable is present iff verified)', () => {
+    const html = renderToStaticMarkup(<InboundCard evt={evt({ verified: false })} onAccept={() => {}} />);
+    expect(html).not.toContain('provenance only');
+    expect(html).not.toContain('claims included');
+  });
 });

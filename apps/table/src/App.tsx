@@ -330,7 +330,8 @@ export function App(): React.JSX.Element {
     }
   }, [draft]);
 
-  const forge = useCallback(async () => {
+  // `recipientDid` set ⇒ forge FOR that peer (born readable-by-them, Hearthold `2b717d5`); omit ⇒ self-scroll.
+  const forge = useCallback(async (recipientDid?: string) => {
     if (!draft) return;
     try {
       const times = draft.citations.map((c) => c.observedAt).sort();
@@ -339,6 +340,7 @@ export function App(): React.JSX.Element {
         kind: draft.citations[0]?.kind ?? 'location',
         from: times[0],
         to: times[times.length - 1],
+        ...(recipientDid ? { recipientDid } : {}),
       });
       setScroll(forged);
       setPresented(null);
@@ -367,11 +369,12 @@ export function App(): React.JSX.Element {
   // Pass the forged scroll to a peer Sovereign — the Warden delivers over DIDComm; the co-sign fires
   // server-side at the member's Signet during the call. "Sent ≠ gone": the scroll stays present-able.
   const passScroll = useCallback(
-    async (toDid: string) => {
+    async (toDid: string, readable: boolean) => {
       if (!scroll?.credentialDid || !toDid) return;
       setPass({ phase: 'passing' });
       try {
-        const { ack } = await source.passCard({ toDid, credentialDid: scroll.credentialDid });
+        // `readable` seals the claims to the peer (a bigger disclosure the co-sign names); default is provenance.
+        const { ack } = await source.passCard({ toDid, credentialDid: scroll.credentialDid, ...(readable ? { readable: true } : {}) });
         setPass({ phase: 'done', ack });
       } catch (e) {
         setPass({ phase: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -470,7 +473,7 @@ export function App(): React.JSX.Element {
             {draft && (
               <DivinationCard
                 draft={draft}
-                onForge={() => void forge()}
+                onForge={(recipientDid) => void forge(recipientDid)}
                 onDeepen={!IS_LIVE || member ? () => void divineDeeper() : undefined}
                 deepening={deepening}
               />
@@ -481,7 +484,7 @@ export function App(): React.JSX.Element {
                 onPresent={() => void present()}
                 presented={presented}
                 burned={burned}
-                onPass={(toDid) => void passScroll(toDid)}
+                onPass={(toDid, readable) => void passScroll(toDid, readable)}
                 pass={pass}
               />
             )}

@@ -165,15 +165,22 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .card.inbound .inbound-meta .from { color: var(--ink); }
 .card.inbound .provenance.verified { color: var(--accent); }
 .card.inbound .provenance.unverified { color: var(--sens-high); }
+/* Readability (present iff verified): does accepting yield the claims, or a provenance reference only? */
+.card.inbound .readability.readable { color: var(--accent); }
+.card.inbound .readability.provenance-only { color: var(--ink-dim); }
 .inbound-controls { display: flex; margin-top: 10px; }
 .inbound-controls .accept { background: var(--accent); color: var(--card-bg); border: none; border-radius: 14px; padding: 5px 14px; cursor: pointer; font-size: 11px; }
 .inbound-controls .accept:disabled { opacity: 0.5; cursor: default; }
 
 /* Pass-to-peer — the send half. "Sent ≠ gone": Present stays available after a pass. */
-.scroll-pass { display: flex; gap: 6px; margin-top: 8px; }
+.scroll-pass { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .scroll-pass .peer-did { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 12px; padding: 4px 10px; font-size: 10px; }
 .scroll-pass .pass { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 14px; padding: 4px 12px; cursor: pointer; font-size: 11px; white-space: nowrap; }
 .scroll-pass .pass:disabled { opacity: 0.5; cursor: default; }
+/* Provenance (default) vs readable — the sender's deliberate choice to disclose the claims. */
+.readable-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--ink-dim); cursor: pointer; white-space: nowrap; }
+.readable-toggle.on { color: var(--sens-high); }
+.readable-toggle input { accent-color: var(--sens-high); }
 .pass-banner { margin-top: 6px; font-size: 10px; color: var(--ink-dim); }
 .pass-banner.ok { color: var(--accent); }
 .pass-banner.refused { color: var(--sens-high); }
@@ -233,6 +240,8 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .forge { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 14px; padding: 5px 11px; cursor: pointer; font-size: 11px; white-space: nowrap; }
 .deepen { background: none; border: 1px solid var(--deck-edge); color: var(--ink-dim); border-radius: 14px; padding: 5px 11px; cursor: pointer; font-size: 11px; white-space: nowrap; }
 .deepen:disabled { opacity: 0.6; cursor: default; }
+/* Optional "forge FOR a peer" DID — bind the scroll to them so they can read it when passed. */
+.forge-recipient { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 12px; padding: 4px 10px; font-size: 10px; }
 
 /* Attestation scroll — single-use, expiring; burns on play. */
 .card.scroll { border: 2px solid var(--ver-uncommon); width: 300px; }

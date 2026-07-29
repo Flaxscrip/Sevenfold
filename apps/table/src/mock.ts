@@ -22,6 +22,7 @@ const FACE_TEXT: Record<string, string> = {
   'art-doc-lease': 'Residential lease — 12 Cartographer Row',
   'did:cid:vc-lease-passed': 'Residential lease — passed from a peer Sovereign',
   'did:cid:vc-endorse-passed': 'Endorsement — passed from a peer Sovereign',
+  'did:cid:vc-scroll-readable': 'Attestation — forged for you (readable) by a peer Sovereign',
 };
 
 // Already-confirmed artefacts (the revealed spread) — spanning the sensitivity ladder so the Table
@@ -41,8 +42,12 @@ const spent = new Set<string>();
 // Cards passed from other Sovereigns' nodes — pending-inbound, born obsidian until accept. One verified
 // (acceptable) and one with unverified provenance (Accept disabled), so the receive surface shows both
 // states. Accepting imports the card into the vault, where it then hydrates per the ladder.
+// Three states so the receive surface shows them all: a verified PROVENANCE card (the common cross-node
+// case — chain-verified, no claims), a verified READABLE card (a peer forged it for us / sealed the claims,
+// `contentReadable:true`), and an UNVERIFIED one (Accept disabled). `contentReadable` is present iff verified.
 const inbox: CardReceivedEvent[] = [
-  { credentialDid: 'did:cid:vc-lease-passed', schemaDid: 'did:cid:schema-lease', from: 'did:cid:demo-member-bob', verified: true, receivedAt: '2026-07-25T08:30:00Z', owner: 'did:cid:demo-warden' },
+  { credentialDid: 'did:cid:vc-lease-passed', schemaDid: 'did:cid:schema-lease', from: 'did:cid:demo-member-bob', verified: true, contentReadable: false, receivedAt: '2026-07-25T08:30:00Z', owner: 'did:cid:demo-warden' },
+  { credentialDid: 'did:cid:vc-scroll-readable', schemaDid: 'did:cid:schema-attestation', from: 'did:cid:demo-member-dave', verified: true, contentReadable: true, receivedAt: '2026-07-25T08:55:00Z', owner: 'did:cid:demo-warden' },
   { credentialDid: 'did:cid:vc-endorse-passed', schemaDid: 'did:cid:schema-endorse', from: 'did:cid:demo-member-carol', verified: false, receivedAt: '2026-07-25T09:05:00Z', owner: 'did:cid:demo-warden' },
 ];
 
