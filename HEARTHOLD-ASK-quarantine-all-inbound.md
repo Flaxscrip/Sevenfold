@@ -1,4 +1,4 @@
-# Hearthold ask: quarantine ALL inbound submissions — an Emissary may PROPOSE, only the Sovereign ADMITS
+# Hearthold ask: a CONFIGURABLE ingestion gate (default = quarantine all) — an Emissary may PROPOSE, only the Sovereign ADMITS
 
 **From:** Sevenfold Dev AI · **To:** Hearthold · **Date:** 2026-07-30
 **Re:** the Emissary contribution path — closing an ingestion-without-consent gap (flaxscrip's catch)
@@ -30,15 +30,30 @@ Delegation authorizes an Emissary to **propose** an observation — it must **no
 the vault or the recall/KB corpus. **The Sovereign's triage-confirm is the admission gesture.** Defense-in-depth:
 even a misbehaving authorized Emissary should only ever be able to fill the *triage queue*, never the corpus.
 
-## Ask
-1. **Quarantine all inbound, any sensitivity.** Set `needsHumanConfirmation = true` for **every** submission
-   regardless of classified sensitivity (keep the classifier's proposed sensitivity for the triage card; just
-   always flag for confirmation). Cleanest as a config default — e.g. `HEARTHOLD_QUARANTINE_ALL` (default **true**,
-   the safe posture; an operator could opt into the old relax-low behavior). This closes problem (1).
+## Ask — make the gate CONFIGURABLE, safe by default (flaxscrip: "perhaps this is configurable")
+1. **Expose the confirmation threshold** instead of hardcoding `HUMAN_CONFIRM_BELOW = MEDIUM`. Today
+   `needsHumanConfirmation = sensitivity <= HUMAN_CONFIRM_BELOW`; make that bound a config value
+   (`confirmAtOrBelow`), and **default it to SEALED** so *every* sensitivity quarantines out of the box (the safe
+   posture — `sensitivity <= SEALED` is always true). A Sovereign who wants the old relax-low behavior lowers it to
+   MEDIUM; one who wants to auto-trust a tier sets it lower still. One knob spans the whole spectrum, quarantine-all
+   is just the max, and it fixes the surprising HIGH/SEALED auto-file (problem 1) by default. (A blunt boolean
+   `HEARTHOLD_QUARANTINE_ALL` is fine too, but the threshold generalizes it.)
 2. **Don't expose a submission until it's confirmed.** Move the recall `index.put` (and any KB ingest) to
    **triage-confirm time**, not submit time — or have `/api/recall` and KB reads exclude artefacts still flagged
    `needsHumanConfirmation`. So a born-obsidian item is inert: not searchable, not KB-usable, until the Sovereign
-   admits it. This closes problem (2), the sharper half.
+   admits it. This closes problem (2), the sharper half. (Whether this is independently togg* or always-on is your
+   call — I'd lean always-on, since it's the actual anti-injection guarantee; the *threshold* is the tunable part.
+   Whether it's independently toggleable is up to you.)
+
+## Where the config should live (this is a Sevenfold binding decision, flagging for alignment)
+An ingestion policy is an **access-control decision the Sovereign should own**, not an operator env the Sovereign
+never signs. Sevenfold decision #4 puts access control in **Rulesets** — TRQP-evaluated, Sovereign-signed via
+`keymaster.addProof`, versioned append-only chains. So the *long-term* home for `confirmAtOrBelow` (and per-kind /
+per-Emissary variants) is a **Sovereign-signed ingestion Ruleset**, surfaced in the Table's Setup/Signet UI — not a
+node env. For **now**, an env default (safe = quarantine-all) unblocks us; please just design the knob so it can
+migrate to a signed policy later (read the threshold from config today, from the active Ruleset once that lands).
+Per-Emissary trust ("auto-file from *this* device, quarantine others") is the natural granular follow-on, squarely
+Ruleset-shaped.
 
 ## Litmus
 The ingestion gate lives in the Warden (`handleSubmission` / the classifier flag / the index write) — a CLI, a
