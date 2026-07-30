@@ -36,6 +36,12 @@ import type {
   TriageQueueResponse,
   ClassifyRequest,
   ClassifyResponse,
+  DelegateRequest,
+  DelegateResponse,
+  DelegationRecord,
+  SubmitResponse,
+  ReceiptRecord,
+  EmissaryStatus,
   VaultItem,
   WardenSnapshot,
   CardPassRequest,
@@ -52,14 +58,7 @@ import type {
 // Value import — the session header is a runtime const, not a type.
 import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
-export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse } from '@hearthold/control-types';
-
-/** The Warden's response to `POST /api/contribute` — a LOCAL placeholder until Hearthold publishes it
- *  (`HEARTHOLD-ASK-contribute-endpoint.md`). The contributed observation is stored born-obsidian and
- *  returned as the classified triage item, so the Table drops it straight into the triage tray. */
-export interface ContributeResponse {
-  item: TriageItem;
-}
+export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse, DelegationRecord, ReceiptRecord, EmissaryStatus } from '@hearthold/control-types';
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
@@ -115,11 +114,18 @@ export interface DataSource {
   /** The Scribe's live preview for the Contribute form — classify text WITHOUT storing (`POST /api/classify`).
    *  Lets the member see the proposed sensitivity ("MEDIUM — contains an address") before contributing. */
   classify(kind: string, text: string): Promise<ClassifyResponse>;
-  /** Contribute a new observation the member authored — the Warden classifies + stores it BORN-OBSIDIAN
-   *  owned by the session member and returns the triage item, which drops into the triage tray for the
-   *  member to confirm at a sensitivity (the existing reveal loop). Needs `POST /api/contribute` (Hearthold
-   *  follow-up — `HEARTHOLD-ASK-contribute-endpoint.md`; the member acts as their own observer). */
-  contribute(kind: string, text: string): Promise<TriageItem>;
+  /** Contribute a new observation THROUGH THE EMISSARY (`POST :4312/api/submit`). The Emissary daemon signs
+   *  + submits to the Warden, which accepts it only because the Emissary holds a Sovereign-co-signed
+   *  delegation (`isAuthorized`) — the witnessing model, not a direct Warden write. It lands born-obsidian
+   *  and surfaces in the triage tray on the next refresh / `submission-stored` SSE. */
+  contribute(kind: string, text: string): Promise<ReceiptRecord>;
+  /** The co-located Emissary daemon's identity (`GET :4312/api/status`) — so Setup can show + offer to
+   *  authorize it. null when no Emissary daemon is reachable (`:4312` down / not provisioned). */
+  emissaryStatus(): Promise<EmissaryStatus | null>;
+  /** Authorize an Emissary to submit — `POST /api/delegate {emissaryDid}` on the Warden. This is a Sovereign
+   *  act: it BLOCKS on the member's Signet co-sign (PIN). Returns the issued delegation. The list of authorized
+   *  Emissaries is read from `snapshot().delegations`. */
+  authorizeEmissary(emissaryDid: string): Promise<DelegateResponse>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -152,6 +158,10 @@ const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http:/
 // The Signet daemon (the member's second factor) — a SEPARATE origin from the Warden. Login's middle hop
 // (sign the challenge) goes here; the browser stays keyless — the Signet signs, human-gated by PIN.
 const SIGNET_BASE = (import.meta.env.VITE_SIGNET_URL as string | undefined) ?? 'http://127.0.0.1:4311';
+// The Emissary daemon (the witness) — a THIRD control origin. The browser POSTs {kind,text} to its submit
+// route; the Emissary daemon holds the Emissary key and signs, so the browser stays keyless (same split as
+// the Signet). Contribution flows through here, never a direct Warden write (the PVM witnessing model).
+const EMISSARY_BASE = (import.meta.env.VITE_EMISSARY_URL as string | undefined) ?? 'http://127.0.0.1:4312';
 
 // ── Control-plane session (Phase 2/3). The DTOs are published in `@hearthold/control-types` (Hearthold
 // `7029ea4`); we consume them directly (no local placeholders). The member's OWN wallet/Signet produces
@@ -194,8 +204,8 @@ function unwrap<T>(r: ApiResult<T>): T {
   return rest as unknown as T;
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: authHeaders() });
+async function get<T>(path: string, base: string = BASE): Promise<T> {
+  const res = await fetch(`${base}${path}`, { headers: authHeaders() });
   if (res.status === 401) throw new SessionRequiredError();
   return unwrap<T>((await res.json()) as ApiResult<T>);
 }
@@ -306,9 +316,19 @@ export const liveSource: DataSource = {
     await post<unknown>('/api/card/accept', { credentialDid });
   },
   classify: (kind, text) => post<ClassifyResponse>('/api/classify', { kind, text } satisfies ClassifyRequest),
-  // `POST /api/contribute` is a Hearthold follow-up (member acts as their own observer). Session-scoped:
-  // the deliverer/owner is the authenticated member server-side; the browser sends only kind + text.
-  contribute: async (kind, text) => (await post<ContributeResponse>('/api/contribute', { kind, text })).item,
+  // Contribution goes THROUGH the Emissary daemon (:4312), which signs + submits to the Warden; the Warden
+  // accepts it only because the Emissary is delegated. Never a direct Warden write (PVM witnessing model).
+  contribute: async (kind, text) => (await post<SubmitResponse>('/api/submit', { kind, text }, EMISSARY_BASE)).receipt,
+  emissaryStatus: async () => {
+    // Best-effort: no daemon reachable (or no session) ⇒ null, and Setup shows "no Emissary".
+    try {
+      return (await get<{ status: EmissaryStatus }>('/api/status', EMISSARY_BASE)).status;
+    } catch {
+      return null;
+    }
+  },
+  // A Sovereign act: `/api/delegate` co-signs at the member's Signet server-side (blocks until approved).
+  authorizeEmissary: (emissaryDid) => post<DelegateResponse>('/api/delegate', { emissaryDid } satisfies DelegateRequest),
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).

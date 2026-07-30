@@ -243,6 +243,23 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .contribute-submit:disabled { opacity: 0.5; cursor: default; }
 .contribute-done { margin-top: 16px; font-size: 13px; color: var(--ink); background: var(--card-bg); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; line-height: 1.5; }
 
+/* Setup — Emissaries (the authorization surface). */
+.setup { max-width: 640px; }
+.setup-head h2 { font-family: var(--font-display); font-size: 20px; color: var(--ink); margin: 0 0 4px; }
+.setup-lead { font-size: 13px; color: var(--ink-dim); margin: 0 0 18px; line-height: 1.55; }
+.setup-gate { font-size: 13px; color: var(--ink-dim); }
+.setup-block { margin-bottom: 20px; }
+.setup-block h3 { font-family: var(--font-display); font-size: 14px; color: var(--ink); margin: 0 0 8px; }
+.emissary-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.emissary-did, .authz-list li { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--ink); }
+.emissary-none { font-size: 12px; color: var(--ink-dim); font-style: italic; margin: 0; }
+.authz-badge.on { color: var(--accent); font-size: 12px; }
+.authorize-btn { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 16px; padding: 6px 14px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+.authorize-btn:disabled { opacity: 0.5; cursor: default; }
+.authorize-manual { display: flex; gap: 8px; flex-wrap: wrap; }
+.emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
+.authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }
+
 .oracle { margin-bottom: 24px; }
 .divine-bar { display: flex; gap: 8px; max-width: 640px; }
 .divine-bar input { flex: 1; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 22px; padding: 10px 16px; font-family: var(--font-body); font-size: 13px; }

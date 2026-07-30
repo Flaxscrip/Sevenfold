@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import type { ClassifyResponse, TriageItem } from './warden';
+import type { ClassifyResponse, ReceiptRecord } from './warden';
 
 // Observation kinds we ship first (decision 2026-07-29). `kind` is a free string on the wire, so adding
 // more later is a one-line change here — no server enum.
@@ -23,19 +23,22 @@ export function ContributePanel({
   onContribute,
   onClassify,
   needsLogin = false,
+  hasEmissary = true,
 }: {
-  /** Store the observation (born-obsidian → triage). Returns the classified triage item. */
-  onContribute: (kind: string, text: string) => Promise<TriageItem>;
+  /** Contribute via the Emissary (born-obsidian → triage). Returns the Emissary's submit receipt. */
+  onContribute: (kind: string, text: string) => Promise<ReceiptRecord>;
   /** The Scribe's live preview — classify WITHOUT storing. */
   onClassify: (kind: string, text: string) => Promise<ClassifyResponse>;
   /** Live + no session: contributing is a scoped write, so gate it behind login. */
   needsLogin?: boolean;
+  /** No Emissary authorized yet → contribution has no witness. Direct the member to Setup first. */
+  hasEmissary?: boolean;
 }): React.JSX.Element {
   const [kind, setKind] = useState<string>('document');
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<ClassifyResponse | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<TriageItem | null>(null);
+  const [done, setDone] = useState<ReceiptRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Debounced Scribe preview — re-classify shortly after the member stops typing (or changes kind).
@@ -83,6 +86,8 @@ export function ContributePanel({
 
       {needsLogin ? (
         <p className="contribute-gate">Log in as a member to contribute — a card is a scoped write to your vault.</p>
+      ) : !hasEmissary ? (
+        <p className="contribute-gate">No Emissary is authorized yet. Authorize one in <strong>Setup</strong> first — an observation needs a witness to submit it.</p>
       ) : (
         <form
           className="contribute-form"
@@ -137,8 +142,11 @@ export function ContributePanel({
 
       {done && (
         <div className="contribute-done">
-          ✓ Contributed — born obsidian in <strong>Triage</strong> as <em>{done.kind}</em>, proposed{' '}
-          <span className={`scribe-verdict ${SENS_CLASS[done.proposedSensitivity] ?? 's-sealed'}`}>{done.proposedSensitivityName}</span>. Open the Table to confirm it into your spread.
+          ✓ Submitted by your Emissary — born obsidian in <strong>Triage</strong> as <em>{done.kind}</em>
+          {done.sensitivityName ? (
+            <> , proposed <span className={`scribe-verdict ${SENS_CLASS[['PUBLIC', 'LOW', 'MEDIUM', 'HIGH', 'SEALED'].indexOf(done.sensitivityName)] ?? 's-sealed'}`}>{done.sensitivityName}</span></>
+          ) : null}
+          . Open the Table to confirm it into your spread.
         </div>
       )}
       {error && <p className="error">{error}</p>}

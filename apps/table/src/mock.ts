@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryStatus, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, ReceiptRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -61,6 +61,12 @@ const inbox: CardReceivedEvent[] = [
   { credentialDid: 'did:cid:vc-endorse-passed', schemaDid: 'did:cid:schema-endorse', from: 'did:cid:demo-member-carol', verified: false, receivedAt: '2026-07-25T09:05:00Z', owner: 'did:cid:demo-warden' },
 ];
 
+// The co-located Emissary (the witness) and the Sovereign's delegations to it. The demo ships with the
+// Emissary already authorized, so Contribute works out of the box; the Setup tab shows it + lets you
+// authorize another. (Live, this comes from `:4312/api/status` + `snapshot().delegations`.)
+const emissaryDid = 'did:cid:demo-emissary';
+const delegations: DelegationRecord[] = [{ subjectDid: emissaryDid, credentialDid: 'did:cid:demo-delegation' }];
+
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
   { artefactId: 'art-book-neuromancer', kind: 'document', observedAt: '2026-07-08T09:10:00Z', proposedSensitivity: 0, proposedSensitivityName: 'PUBLIC', tags: ['book', 'sci-fi'], reason: 'Scribe: a book cover, low sensitivity' },
@@ -80,7 +86,7 @@ export const mockSource: DataSource = {
         serving: true,
       },
       vault: [...vault],
-      delegations: [],
+      delegations: [...delegations],
     };
   },
   faces: {
@@ -178,22 +184,35 @@ export const mockSource: DataSource = {
     const { sensitivity, tags, reason } = mockScribe(kind, text);
     return { sensitivity, sensitivityName: nameOf(sensitivity), tags, reason, needsHumanConfirmation: sensitivity >= 2 };
   },
-  async contribute(kind, text): Promise<TriageItem> {
-    // The member contributes → the Warden classifies + stores it born-obsidian → it lands in triage for
-    // the member to confirm at a sensitivity (the existing reveal loop). Mock: enqueue and hand it back.
+  async contribute(kind, text): Promise<ReceiptRecord> {
+    // The Emissary submits → the Warden classifies + stores it born-obsidian → it lands in triage for the
+    // member to confirm at a sensitivity (the existing reveal loop). Mock: enqueue and hand back a receipt.
     const { sensitivity, tags, reason } = mockScribe(kind, text);
-    const item: TriageItem = {
-      artefactId: `art-contrib-${Date.now()}`,
+    const artefactId = `art-contrib-${Date.now()}`;
+    queue.push({
+      artefactId,
       kind,
       observedAt: new Date().toISOString(),
       proposedSensitivity: sensitivity,
       proposedSensitivityName: nameOf(sensitivity),
       tags,
       reason,
+    });
+    FACE_TEXT[artefactId] = text; // so the confirmed card reveals what was contributed
+    return { id: artefactId, kind, status: 'submitted', sensitivityName: nameOf(sensitivity), at: new Date().toISOString() };
+  },
+  async emissaryStatus(): Promise<EmissaryStatus | null> {
+    return {
+      identity: { role: 'emissary', name: 'hearthold-emissary', did: emissaryDid },
+      nodeUrl: 'http://flaxlap.local:4222',
+      wardenDid: 'did:cid:demo-warden',
+      serving: true,
     };
-    queue.push(item);
-    FACE_TEXT[item.artefactId] = text; // so the confirmed card reveals what was contributed
-    return item;
+  },
+  async authorizeEmissary(emissaryDid): Promise<{ subjectDid: string; credentialDid: string }> {
+    const rec = { subjectDid: emissaryDid, credentialDid: `did:cid:demo-delegation-${Date.now()}` };
+    if (!delegations.some((d) => d.subjectDid === emissaryDid)) delegations.push(rec);
+    return rec;
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

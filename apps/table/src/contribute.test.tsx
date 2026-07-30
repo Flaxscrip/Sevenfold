@@ -7,16 +7,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 
 import { ContributePanel } from './contribute';
-import type { ClassifyResponse, TriageItem } from './warden';
+import type { ClassifyResponse, ReceiptRecord } from './warden';
 
-const noopContribute = async (kind: string): Promise<TriageItem> => ({
-  artefactId: 'art-x',
+const noopContribute = async (kind: string): Promise<ReceiptRecord> => ({
+  id: 'art-x',
   kind,
-  observedAt: '2026-07-29T00:00:00Z',
-  proposedSensitivity: 0,
-  proposedSensitivityName: 'PUBLIC',
-  tags: [kind],
-  reason: '',
+  status: 'submitted',
+  sensitivityName: 'PUBLIC',
+  at: '2026-07-29T00:00:00Z',
 });
 const noopClassify = async (): Promise<ClassifyResponse> => ({
   sensitivity: 0,
@@ -50,6 +48,13 @@ describe('ContributePanel', () => {
   test('a live node with no session gates contribution behind login — the form is not rendered', () => {
     const html = renderToStaticMarkup(<ContributePanel onContribute={noopContribute} onClassify={noopClassify} needsLogin />);
     expect(html).toContain('Log in as a member to contribute');
+    expect(html).not.toContain('contribute-form');
+  });
+
+  test('with no authorized Emissary, contribution is gated to Setup (the witness is required)', () => {
+    const html = renderToStaticMarkup(<ContributePanel onContribute={noopContribute} onClassify={noopClassify} hasEmissary={false} />);
+    expect(html).toContain('No Emissary is authorized');
+    expect(html).toContain('Setup');
     expect(html).not.toContain('contribute-form');
   });
 });

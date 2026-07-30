@@ -26,7 +26,8 @@ import { DivinationCard, ScrollCard, type PassStatus } from './oracle';
 import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
-import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
+import { SetupPanel } from './setup';
+import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryStatus, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -85,8 +86,10 @@ export function App(): React.JSX.Element {
   const [loggingIn, setLoggingIn] = useState(false);
   // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
   const [sessionRequired, setSessionRequired] = useState(false);
-  // Which screen is showing: the play surface, or the Contribute (write) screen. Divine reads; Contribute writes.
-  const [view, setView] = useState<'table' | 'contribute'>('table');
+  // Which screen is showing: the play surface, the Contribute (write) screen, or Setup (authorize Emissaries).
+  const [view, setView] = useState<'table' | 'contribute' | 'setup'>('table');
+  // The co-located Emissary daemon's identity (:4312), for the Setup tab. null = none reachable.
+  const [emissary, setEmissary] = useState<EmissaryStatus | null>(null);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -111,17 +114,19 @@ export function App(): React.JSX.Element {
     setSessionRequired(false);
     // Snapshot cleared → the rest of the scoped reads are safe to run together. Faces rebuilt fresh from
     // THIS snapshot's visible set (a session change leaves no prior-member residue — the map is replaced).
-    const [q, mk, inb, faceMap] = await Promise.all([
+    const [q, mk, inb, faceMap, emi] = await Promise.all([
       source.triage(),
       source.claimableMarks(MARK_CANDIDATES),
       source.inbound(),
       loadFaces(source.faces, snap.vault, SESSION_TIER),
+      source.emissaryStatus(), // best-effort (null when :4312 is down) — Setup reads it
     ]);
     setSnapshot(snap);
     setQueue(q);
     setMarks(mk);
     setInbound(inb);
     setFaces(faceMap);
+    setEmissary(emi);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -390,10 +395,20 @@ export function App(): React.JSX.Element {
   // in the Triage tray for the member to confirm at a sensitivity (the existing reveal loop). No bus event
   // here: the reveal fires `card:reveal` when the member confirms it out of triage, not on contribution.
   const contribute = useCallback(
-    async (kind: string, text: string): Promise<TriageItem> => {
-      const item = await source.contribute(kind, text);
-      await refresh(); // the new born-obsidian item shows in the Triage tray
-      return item;
+    async (kind: string, text: string): Promise<ReceiptRecord> => {
+      const receipt = await source.contribute(kind, text);
+      await refresh(); // the Emissary's submission surfaces as a born-obsidian item in the Triage tray
+      return receipt;
+    },
+    [refresh],
+  );
+
+  // Authorize an Emissary to submit — the Sovereign co-signs at the Signet (blocks). Then refresh so the
+  // new delegation shows in Setup and unlocks Contribute.
+  const authorizeEmissary = useCallback(
+    async (emissaryDid: string): Promise<void> => {
+      await source.authorizeEmissary(emissaryDid);
+      await refresh();
     },
     [refresh],
   );
@@ -477,12 +492,24 @@ export function App(): React.JSX.Element {
         <button className={view === 'contribute' ? 'active' : ''} onClick={() => setView('contribute')}>
           Contribute
         </button>
+        <button className={view === 'setup' ? 'active' : ''} onClick={() => setView('setup')}>
+          Setup
+        </button>
       </nav>
 
       {error && <p className="error">Warden error: {error}</p>}
 
       {view === 'contribute' && (
-        <ContributePanel onContribute={contribute} onClassify={(k, t) => source.classify(k, t)} needsLogin={IS_LIVE && !member} />
+        <ContributePanel
+          onContribute={contribute}
+          onClassify={(k, t) => source.classify(k, t)}
+          needsLogin={IS_LIVE && !member}
+          hasEmissary={(snapshot?.delegations.length ?? 0) > 0}
+        />
+      )}
+
+      {view === 'setup' && (
+        <SetupPanel emissary={emissary} delegations={snapshot?.delegations ?? []} onAuthorize={authorizeEmissary} needsLogin={IS_LIVE && !member} />
       )}
 
       {view === 'table' && (
