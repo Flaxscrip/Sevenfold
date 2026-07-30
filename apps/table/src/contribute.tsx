@@ -140,27 +140,15 @@ export function ContributePanel({
         </form>
       )}
 
-      {done && (() => {
-        // Where it lands depends on the Scribe: a low-sensitivity observation auto-files to the vault
-        // (viewable); a sensitive one quarantines in Triage for the member to confirm. PUBLIC/LOW ⇒ vault.
-        const s = done.sensitivityName;
-        const idx = s ? ['PUBLIC', 'LOW', 'MEDIUM', 'HIGH', 'SEALED'].indexOf(s) : -1;
-        const toTriage = idx < 0 || idx >= 2; // MEDIUM+ (or unknown) → triage; PUBLIC/LOW → straight to the vault
-        return (
-          <div className="contribute-done">
-            ✓ Submitted by your Emissary as <em>{done.kind}</em>
-            {s ? (
-              <> , classified <span className={`scribe-verdict ${SENS_CLASS[idx] ?? 's-sealed'}`}>{s}</span></>
-            ) : null}
-            .{' '}
-            {toTriage ? (
-              <>It's obsidian in <strong>Triage</strong> — open the Table to confirm it into your spread.</>
-            ) : (
-              <>It's filed to your vault — open the Table to see it.</>
-            )}
-          </div>
-        );
-      })()}
+      {done && (
+        <div className="contribute-done">
+          ✓ Submitted by your Emissary as <em>{done.kind}</em>
+          {done.sensitivityName ? (
+            <> , classified <span className={`scribe-verdict ${SENS_CLASS[['PUBLIC', 'LOW', 'MEDIUM', 'HIGH', 'SEALED'].indexOf(done.sensitivityName)] ?? 's-sealed'}`}>{done.sensitivityName}</span></>
+          ) : null}
+          . It's obsidian in <strong>Triage</strong> — nothing enters your vault until you confirm it. Open the Table.
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </section>
   );
