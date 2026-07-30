@@ -221,6 +221,28 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .dot.s-sealed { background: var(--sens-sealed); border: 1px solid var(--ink-dim); }
 
 /* ── The Oracle: Divination → Forge → Burn ─────────────────────────────────── */
+/* Table / Contribute view switcher — read vs write. */
+.table-nav { display: flex; gap: 6px; margin: 4px 0 20px; border-bottom: 1px solid var(--deck-edge); }
+.table-nav button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--ink-dim); padding: 8px 14px; cursor: pointer; font-family: var(--font-display); font-size: 14px; margin-bottom: -1px; }
+.table-nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* Contribute screen — the write gesture (paired with Divine). */
+.contribute { max-width: 620px; }
+.contribute-head h2 { font-family: var(--font-display); font-size: 20px; color: var(--ink); margin: 0 0 4px; }
+.contribute-lead { font-size: 13px; color: var(--ink-dim); margin: 0 0 18px; line-height: 1.5; }
+.contribute-gate { font-size: 13px; color: var(--ink-dim); }
+.contribute-form { display: flex; flex-direction: column; gap: 12px; }
+.kind-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+.kind-chip { background: var(--card-bg); color: var(--ink-dim); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 5px 14px; cursor: pointer; font-size: 12px; }
+.kind-chip.on { border-color: var(--accent); color: var(--accent); }
+.contribute-text { background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 14px; padding: 12px 14px; font-family: var(--font-body); font-size: 13px; resize: vertical; }
+.scribe-preview { font-size: 12px; min-height: 18px; }
+.scribe-idle { color: var(--ink-dim); font-style: italic; }
+.scribe-verdict { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.contribute-submit { align-self: flex-start; background: var(--accent); color: var(--card-bg); border: none; border-radius: 22px; padding: 10px 22px; cursor: pointer; font-size: 13px; }
+.contribute-submit:disabled { opacity: 0.5; cursor: default; }
+.contribute-done { margin-top: 16px; font-size: 13px; color: var(--ink); background: var(--card-bg); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; line-height: 1.5; }
+
 .oracle { margin-bottom: 24px; }
 .divine-bar { display: flex; gap: 8px; max-width: 640px; }
 .divine-bar input { flex: 1; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 22px; padding: 10px 16px; font-family: var(--font-body); font-size: 13px; }

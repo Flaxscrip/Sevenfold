@@ -34,6 +34,8 @@ import type {
   TriageConfirmResponse,
   TriageItem,
   TriageQueueResponse,
+  ClassifyRequest,
+  ClassifyResponse,
   VaultItem,
   WardenSnapshot,
   CardPassRequest,
@@ -50,7 +52,14 @@ import type {
 // Value import — the session header is a runtime const, not a type.
 import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
-export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck } from '@hearthold/control-types';
+export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse } from '@hearthold/control-types';
+
+/** The Warden's response to `POST /api/contribute` — a LOCAL placeholder until Hearthold publishes it
+ *  (`HEARTHOLD-ASK-contribute-endpoint.md`). The contributed observation is stored born-obsidian and
+ *  returned as the classified triage item, so the Table drops it straight into the triage tray. */
+export interface ContributeResponse {
+  item: TriageItem;
+}
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
@@ -103,6 +112,14 @@ export interface DataSource {
    *  leaves the inbound queue. Needs `POST /api/card/accept` (Hearthold follow-up — the endpoint is the
    *  named "import on accept" gesture; requested in `HEARTHOLD-ASK-card-accept.md`). */
   acceptCard(credentialDid: string): Promise<void>;
+  /** The Scribe's live preview for the Contribute form — classify text WITHOUT storing (`POST /api/classify`).
+   *  Lets the member see the proposed sensitivity ("MEDIUM — contains an address") before contributing. */
+  classify(kind: string, text: string): Promise<ClassifyResponse>;
+  /** Contribute a new observation the member authored — the Warden classifies + stores it BORN-OBSIDIAN
+   *  owned by the session member and returns the triage item, which drops into the triage tray for the
+   *  member to confirm at a sensitivity (the existing reveal loop). Needs `POST /api/contribute` (Hearthold
+   *  follow-up — `HEARTHOLD-ASK-contribute-endpoint.md`; the member acts as their own observer). */
+  contribute(kind: string, text: string): Promise<TriageItem>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -288,6 +305,10 @@ export const liveSource: DataSource = {
   acceptCard: async (credentialDid) => {
     await post<unknown>('/api/card/accept', { credentialDid });
   },
+  classify: (kind, text) => post<ClassifyResponse>('/api/classify', { kind, text } satisfies ClassifyRequest),
+  // `POST /api/contribute` is a Hearthold follow-up (member acts as their own observer). Session-scoped:
+  // the deliverer/owner is the authenticated member server-side; the browser sends only kind + text.
+  contribute: async (kind, text) => (await post<ContributeResponse>('/api/contribute', { kind, text })).item,
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).

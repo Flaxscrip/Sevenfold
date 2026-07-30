@@ -6,12 +6,22 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, CardPassResponse, CardReceivedEvent, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
 // Warden encodes face bytes.
 const b64utf8 = (s: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+// A tiny offline stand-in for the Warden's Scribe (ollama, live). Keys off a few obvious sensitivity
+// signals so the Contribute preview + triage proposal feel real in the mock; never used live.
+function mockScribe(kind: string, text: string): { sensitivity: number; tags: string[]; reason: string } {
+  const t = text.toLowerCase();
+  const sensitive = /(address|home|street|\brue\b|lease|medical|health|password|bank|account|ssn|passport)/.test(t);
+  if (sensitive) return { sensitivity: 2, tags: [kind, 'sensitive'], reason: 'Scribe: contains a sensitive detail (e.g. an address)' };
+  if (kind === 'location') return { sensitivity: 1, tags: [kind], reason: 'Scribe: a place/time observation' };
+  return { sensitivity: 0, tags: [kind], reason: 'Scribe: no sensitive signal detected' };
+}
 
 const FACE_TEXT: Record<string, string> = {
   'art-book-hhgg': "The Hitchhiker's Guide to the Galaxy — Douglas Adams",
@@ -161,6 +171,29 @@ export const mockSource: DataSource = {
   },
   async inbound(): Promise<CardReceivedEvent[]> {
     return [...inbox];
+  },
+  // A tiny stand-in for the Scribe: enough to make the Contribute preview feel real offline. The live
+  // Warden runs the real classifier (ollama); here we key off a few obvious sensitivity signals.
+  async classify(kind, text): Promise<ClassifyResponse> {
+    const { sensitivity, tags, reason } = mockScribe(kind, text);
+    return { sensitivity, sensitivityName: nameOf(sensitivity), tags, reason, needsHumanConfirmation: sensitivity >= 2 };
+  },
+  async contribute(kind, text): Promise<TriageItem> {
+    // The member contributes → the Warden classifies + stores it born-obsidian → it lands in triage for
+    // the member to confirm at a sensitivity (the existing reveal loop). Mock: enqueue and hand it back.
+    const { sensitivity, tags, reason } = mockScribe(kind, text);
+    const item: TriageItem = {
+      artefactId: `art-contrib-${Date.now()}`,
+      kind,
+      observedAt: new Date().toISOString(),
+      proposedSensitivity: sensitivity,
+      proposedSensitivityName: nameOf(sensitivity),
+      tags,
+      reason,
+    };
+    queue.push(item);
+    FACE_TEXT[item.artefactId] = text; // so the confirmed card reveals what was contributed
+    return item;
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

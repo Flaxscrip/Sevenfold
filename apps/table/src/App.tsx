@@ -25,6 +25,7 @@ import { MarksPanel } from './marks';
 import { DivinationCard, ScrollCard, type PassStatus } from './oracle';
 import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
+import { ContributePanel } from './contribute';
 import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type RecallResultView, type TriageItem } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
@@ -84,6 +85,8 @@ export function App(): React.JSX.Element {
   const [loggingIn, setLoggingIn] = useState(false);
   // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
   const [sessionRequired, setSessionRequired] = useState(false);
+  // Which screen is showing: the play surface, or the Contribute (write) screen. Divine reads; Contribute writes.
+  const [view, setView] = useState<'table' | 'contribute'>('table');
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -383,6 +386,18 @@ export function App(): React.JSX.Element {
     [scroll],
   );
 
+  // Contribute a member-authored observation → the Warden classifies + stores it born-obsidian → it lands
+  // in the Triage tray for the member to confirm at a sensitivity (the existing reveal loop). No bus event
+  // here: the reveal fires `card:reveal` when the member confirms it out of triage, not on contribution.
+  const contribute = useCallback(
+    async (kind: string, text: string): Promise<TriageItem> => {
+      const item = await source.contribute(kind, text);
+      await refresh(); // the new born-obsidian item shows in the Triage tray
+      return item;
+    },
+    [refresh],
+  );
+
   // A selected deck filters the spread to its matching cards; meters still count over the full vault.
   const activeDeck = decks.find((d) => d.name === selectedDeck) ?? null;
   const shown = snapshot ? (activeDeck ? snapshot.vault.filter((v) => deckMatches(activeDeck.spec, v)) : snapshot.vault) : [];
@@ -455,8 +470,23 @@ export function App(): React.JSX.Element {
         </div>
       </header>
 
+      <nav className="table-nav">
+        <button className={view === 'table' ? 'active' : ''} onClick={() => setView('table')}>
+          Table
+        </button>
+        <button className={view === 'contribute' ? 'active' : ''} onClick={() => setView('contribute')}>
+          Contribute
+        </button>
+      </nav>
+
       {error && <p className="error">Warden error: {error}</p>}
 
+      {view === 'contribute' && (
+        <ContributePanel onContribute={contribute} onClassify={(k, t) => source.classify(k, t)} needsLogin={IS_LIVE && !member} />
+      )}
+
+      {view === 'table' && (
+      <>
       <section className="oracle">
         <form
           className="divine-bar"
@@ -557,6 +587,8 @@ export function App(): React.JSX.Element {
           )}
         </main>
       </div>
+      </>
+      )}
 
       <footer className="legend">
         <span><i className="dot s-public" /> PUBLIC</span>
