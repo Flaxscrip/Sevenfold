@@ -45,15 +45,32 @@ even a misbehaving authorized Emissary should only ever be able to fill the *tri
    call — I'd lean always-on, since it's the actual anti-injection guarantee; the *threshold* is the tunable part.
    Whether it's independently toggleable is up to you.)
 
-## Where the config should live (this is a Sevenfold binding decision, flagging for alignment)
-An ingestion policy is an **access-control decision the Sovereign should own**, not an operator env the Sovereign
-never signs. Sevenfold decision #4 puts access control in **Rulesets** — TRQP-evaluated, Sovereign-signed via
-`keymaster.addProof`, versioned append-only chains. So the *long-term* home for `confirmAtOrBelow` (and per-kind /
-per-Emissary variants) is a **Sovereign-signed ingestion Ruleset**, surfaced in the Table's Setup/Signet UI — not a
-node env. For **now**, an env default (safe = quarantine-all) unblocks us; please just design the knob so it can
-migrate to a signed policy later (read the threshold from config today, from the active Ruleset once that lands).
-Per-Emissary trust ("auto-file from *this* device, quarantine others") is the natural granular follow-on, squarely
-Ruleset-shaped.
+## Where the config should live — Ruleset + trust registry (reviewed your existing components; use them)
+An ingestion policy is an **access-control decision the Sovereign should own**, not an operator env they never
+sign. Sevenfold decision #4 puts access control in **Rulesets**, and your `@hearthold/core` **trust registry**
+(`GroupTrustRegistry` + `RulesetAssurancePolicy`) is exactly the TRQP evaluator over them — already wired for KB /
+household authorization (`kb-config.ts`, `kb.ts`). So we should reuse that machinery rather than invent anything:
+
+- **The scalar threshold `confirmAtOrBelow`** belongs in **`RulesetCapabilities`** — beside `ceiling` and
+  `assurance`, e.g. `capabilities.ingest = { confirmAtOrBelow: SEALED }`. The Warden reads it from the **active
+  signed Ruleset** (fail-closed on tamper, monotonic-narrowing). For **now**, an env default (safe = quarantine-all)
+  unblocks us; please design the knob to read config today and migrate to the ruleset capability once that lands.
+- **Per-Emissary trust** ("auto-file from *this* device, quarantine others") should be a **trust-registry
+  authorization**, not a bespoke flag: add an `'ingest'` (or `'autofile'`) action to the TRQP vocabulary
+  (`TrqpAction` is already `| string`), bind it to a Sovereign-managed group (`createRegistryGroup` +
+  `grantAuthorization`), and gate auto-file on `trustRegistry.authorize({ entity_id: emissaryDid, action:
+  'autofile' })`. Default (not in the group) → quarantine. This is the *same* pattern KB read/write already uses,
+  so it inherits the ruleset-governed, group-membership, signed-and-audited model end to end — and it'll surface
+  naturally in the Table's Setup tab (authorize an Emissary → optionally grant it autofile trust).
+
+## One convergence question (your call)
+Submit-authority today is a **bespoke** check — `delegations.isAuthorized(fromDid)` against `delegations.json`,
+*separate* from the trust registry that governs KB/household. Now that ingestion trust wants the trust registry,
+should **submit-authority converge onto it too** — i.e. `authorize({ entity_id: emissaryDid, action: 'submit' })`,
+group-bound and ruleset-governed — so ALL Emissary authorization (may-submit *and* may-autofile) flows through one
+TRQP+Ruleset path instead of two mechanisms? Not asking you to do it in this change; flagging that ingestion trust
+is the moment the two models either converge or permanently diverge. Our lean: converge on the trust registry (one
+auditable authorization backbone). Your architecture call.
 
 ## Litmus
 The ingestion gate lives in the Warden (`handleSubmission` / the classifier flag / the index write) — a CLI, a
