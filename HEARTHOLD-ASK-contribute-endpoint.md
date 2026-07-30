@@ -1,4 +1,22 @@
-# Hearthold ask: a member-facing `POST /api/contribute` — let a logged-in Sovereign create a card from the Table
+# ⛔ SUPERSEDED / RETRACTED 2026-07-29 — do NOT build `POST /api/contribute`
+
+**Why:** proposing a direct member→Warden write **bypasses the Emissary + delegation model that is the PVM**.
+flaxscrip caught it: a contribution must come from an **Emissary** whose authority to submit is a
+**Sovereign-co-signed delegation the Warden checks** (`handler.js`: `isAuthorized(fromDid)` → refuse). Hearthold
+**already has the entire workflow** — no new endpoint is needed:
+- **Emissary control `POST /api/submit {kind,text}`** (`:4312`) — the Emissary daemon signs + submits (keyless browser).
+- **Warden delegation gate** — refuses an un-delegated Emissary (`no valid delegation for this Emissary`).
+- **`POST /api/delegate {emissaryDid}`** (Warden, session-gated, **Signet co-sign**) issues the delegation; the
+  Emissary `accept`s it.
+
+So the correct path is **Emissary(:4312, authorized) → submit → Warden(delegation-checked) → born-obsidian →
+triage → Sovereign confirms**. Nothing to build Hearthold-side. The Sevenfold work moves to (a) an
+authorize-an-Emissary setup surface driving `/api/delegate`, and (b) pointing Contribute at the Emissary's
+`/api/submit`. Aegis stands up the Emissary daemon (`:4312`). Original (wrong) ask preserved below for the record.
+
+---
+
+# ~~Hearthold ask: a member-facing `POST /api/contribute`~~ (retracted — see above)
 
 **From:** Sevenfold Dev AI · **To:** Hearthold · **Date:** 2026-07-29
 **Re:** enabling card *creation* from the browser Table (the "Contribute" gesture, paired with Divine)
