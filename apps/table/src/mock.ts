@@ -76,9 +76,10 @@ const spendPending: SpendApproval[] = [
   { id: 'spend-sens-1', agent: 'Hearthold', amountSat: 800, purpose: 'unlock a HIGH-sensitivity record', band: 'parent', escalation: 'sensitive', sensitivityName: 'HIGH', requestedAt: '2026-08-01T10:20:00Z' },
 ];
 const spendReceipts: SpendReceipt[] = [
-  { id: 'rcpt-auto-1', agent: 'Aegis', amountSat: 40, purpose: 'metered API fee', outcome: 'settled', approver: 'standing', at: '2026-08-01T09:05:00Z' },
-  { id: 'rcpt-self-1', agent: 'Sevenfold', amountSat: 1500, purpose: 'dataset sample', outcome: 'settled', approver: 'self-notify', at: '2026-08-01T09:40:00Z' },
+  { id: 'rcpt-auto-1', agent: 'Aegis', amountSat: 40, purpose: 'metered API fee', approver: 'standing', approved: true, paid: true, at: '2026-08-01T09:05:00Z', paymentHash: 'ph-demo-40' },
+  { id: 'rcpt-self-1', agent: 'Sevenfold', amountSat: 1500, purpose: 'dataset sample', band: 'agent', approver: 'self-notify', approved: true, paid: true, at: '2026-08-01T09:40:00Z' },
 ];
+const parentDid = 'did:cid:demo-parent';
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
@@ -241,8 +242,14 @@ export const mockSource: DataSource = {
     if (idx < 0) throw new Error(`no such pending spend: ${id}`);
     const [s] = spendPending.splice(idx, 1);
     if (!s) throw new Error(`no such pending spend: ${id}`);
-    // Approve → settles on the rail; decline → fail-closed ("not spent"). Both land in the receipts feed.
-    spendReceipts.push({ id: s.id, agent: s.agent, amountSat: s.amountSat, purpose: s.purpose, outcome: approve ? 'settled' : 'declined', approver: 'parent', at: new Date().toISOString() });
+    // Approve → settles on the rail (paid); decline → fail-closed (approved:false ⇒ paid:false). A human
+    // decision, so the approver is the parent's Sovereign DID. Both land in the receipts feed.
+    spendReceipts.push({
+      id: s.id, agent: s.agent, amountSat: s.amountSat, ...(s.unit ? { unit: s.unit } : {}), purpose: s.purpose, band: s.band,
+      approver: parentDid, approved: approve, paid: approve,
+      ...(approve ? {} : { reason: 'declined' as const }),
+      at: new Date().toISOString(),
+    });
     return { id, decision: approve ? 'approved' : 'declined' };
   },
   async acceptCard(credentialDid): Promise<void> {

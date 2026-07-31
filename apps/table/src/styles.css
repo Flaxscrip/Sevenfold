@@ -300,7 +300,8 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .receipt-amount { color: var(--accent); }
 .receipt-purpose { color: var(--ink-dim); flex: 1; }
 .receipt-outcome.settled { color: var(--accent); }
-.receipt-outcome.declined, .receipt-outcome.failed { color: var(--sens-high); }
+.receipt-outcome.held { color: var(--ink-dim); }
+.receipt-outcome.failed { color: var(--sens-high); }
 .receipt-approver { color: var(--ink-dim); font-size: 10px; text-transform: uppercase; }
 .receipt-at { color: var(--ink-dim); font-size: 10px; }
 

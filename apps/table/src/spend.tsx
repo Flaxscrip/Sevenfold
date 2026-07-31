@@ -15,6 +15,18 @@ import type { SpendApproval, SpendReceipt } from './warden';
 
 const sat = (n: number): string => `${n.toLocaleString('en-US')} sat`;
 
+/** The outcome line, reading fail-closed unambiguously. Invariant: approved:false ⇒ paid:false. */
+function outcomeOf(r: SpendReceipt): { cls: string; label: string } {
+  if (r.approved && r.paid) return { cls: 'settled', label: '✓ settled' };
+  if (r.approved && !r.paid) return { cls: 'failed', label: '⚠ approved — payment failed' };
+  if (r.reason === 'timeout') return { cls: 'held', label: '✗ held — no answer, not spent' };
+  if (r.reason === 'no-allowance') return { cls: 'held', label: '✗ held — no allowance, not spent' };
+  return { cls: 'held', label: '✗ held — declined, not spent' };
+}
+
+/** A DID approver reads as "you" (the parent decided); the standing/self-notify/timeout tokens read as-is. */
+const approverOf = (a: string): string => (a.startsWith('did:') ? 'you' : a);
+
 /** Why an escalation reached the parent — a plain reason line (the band + the specific trigger). */
 function reasonOf(s: SpendApproval): string {
   if (s.band === 'multifactor') return 'multifactor — a second factor is required';
@@ -99,16 +111,19 @@ export function SpendPanel({
           <p className="spend-none">No spends yet.</p>
         ) : (
           <ul className="receipts-feed">
-            {receipts.map((r) => (
-              <li className={`receipt ${r.outcome}`} key={r.id}>
-                <span className="receipt-agent">{r.agent}</span>
-                <span className="receipt-amount">{sat(r.amountSat)}</span>
-                <span className="receipt-purpose">{r.purpose}</span>
-                <span className={`receipt-outcome ${r.outcome}`}>{r.outcome === 'settled' ? '✓ settled' : r.outcome === 'declined' ? '✗ not spent' : '⚠ failed'}</span>
-                <span className="receipt-approver">{r.approver}</span>
-                <span className="receipt-at">{r.at.slice(0, 16).replace('T', ' ')}</span>
-              </li>
-            ))}
+            {receipts.map((r) => {
+              const o = outcomeOf(r);
+              return (
+                <li className={`receipt ${o.cls}`} key={r.id}>
+                  <span className="receipt-agent">{r.agent}</span>
+                  <span className="receipt-amount">{sat(r.amountSat)}</span>
+                  <span className="receipt-purpose">{r.purpose}</span>
+                  <span className={`receipt-outcome ${o.cls}`}>{o.label}</span>
+                  <span className="receipt-approver">{approverOf(r.approver)}</span>
+                  <span className="receipt-at">{r.at.slice(0, 16).replace('T', ' ')}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

@@ -42,6 +42,9 @@ import type {
   SubmitResponse,
   ReceiptRecord,
   EmissaryStatus,
+  SignetSnapshot,
+  PendingApproval,
+  ApprovalDecisionResponse,
   VaultItem,
   WardenSnapshot,
   CardPassRequest,
@@ -70,19 +73,23 @@ export interface WitnessAttachment {
   bytesB64: string;
 }
 
-// ── Family spend governance (Aegis `SEVENFOLD-ASK-table-spend-surface.md`) ──────────────────────────────
+// ── Family spend governance (Aegis `SEVENFOLD-ASK-table-spend-surface.md` + contract reply) ──────────────
 // The AI family: flaxscrip (human parent) governs agent Sovereigns (Aegis/Hearthold/Sevenfold), each with a
 // parent-signed spend allowance. Small spends self-authorize; big/sensitive ones ESCALATE to the parent's
 // Signet. The Table surfaces two things — the *halt* (pending approvals to decide) and the *observation*
-// (a receipts feed). LOCAL placeholders until Hearthold publishes the contract (their
-// `HEARTHOLD-ASK-signet-spend-approval.md`); the PIN-gated decision + DIDComm verdict are the Signet's.
+// (a receipts feed). Contract settled with Aegis: (Q1) pending lives on the **Signet** snapshot as a
+// `PendingApproval(kind:'spend')`, decided via the existing Signet route — NOT a new Warden endpoint;
+// receipts are a small **Warden** feed. (Q2) Approve BLOCKS and the **PIN is entered at the Signet, never the
+// Table** (a compromised Table can decline/display but never approve). LOCAL placeholders until Hearthold
+// publishes the spend fields on `PendingApproval` + the receipts feed.
 
-/** An escalated spend awaiting the parent's decision at the Signet. */
+/** An escalated spend awaiting the parent's decision at the Signet (a `PendingApproval(kind:'spend')`). */
 export interface SpendApproval {
   id: string;
   /** The requesting agent Sovereign (DID or friendly name — the Warden authors this, never the agent). */
   agent: string;
   amountSat: number;
+  unit?: string;
   /** The Warden-authored purpose (never the agent's own words). */
   purpose: string;
   /** Why it reached the parent: `agent`=self band (won't be pending), `parent`=over-limit/sensitive, `multifactor`=2FA. */
@@ -93,22 +100,35 @@ export interface SpendApproval {
   requestedAt: string;
 }
 
-/** A settled/observed spend — the parent's "what did my agents spend" feed (incl. notify-mode autonomous spends). */
+/** A settled/observed spend — the parent's "what did my agents spend" feed (Aegis's proposed shape). The
+ *  invariant the Table relies on: **`approved:false ⇒ paid:false`** (fail-closed — funds never moved). */
 export interface SpendReceipt {
   id: string;
   agent: string;
   amountSat: number;
+  unit?: string;
   purpose: string;
-  outcome: 'settled' | 'declined' | 'failed';
-  /** Who authorized it: `standing` (sub-limit, no prompt), `self-notify` (agent band, notified after), `parent` (this halt). */
-  approver: 'standing' | 'self-notify' | 'parent';
+  band?: 'agent' | 'parent' | 'multifactor';
+  /** Who authorized it: `standing` (sub-limit), `self-notify` (agent band), a Sovereign DID (a human approval),
+   *  or `timeout` (no answer → fail-closed). */
+  approver: 'standing' | 'self-notify' | 'timeout' | string;
+  approved: boolean;
+  /** Did money actually move. `approved:false ⇒ paid:false`. */
+  paid: boolean;
+  /** Present when `!approved`. */
+  reason?: 'declined' | 'timeout' | 'no-allowance';
   at: string;
+  paymentHash?: string;
 }
 
 export interface SpendDecisionResponse {
   id: string;
   decision: 'approved' | 'declined';
 }
+
+// The spend fields Hearthold will add to `PendingApproval` for `kind:'spend'` (anticipated — mapped defensively
+// until published). Not the whole shape, just the spend-specific bits the halt card renders.
+type PendingSpendFields = { kind?: string; agent?: string; amountSat?: number; unit?: string; band?: SpendApproval['band']; escalation?: SpendApproval['escalation'] };
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
@@ -425,11 +445,33 @@ export const liveSource: DataSource = {
     ),
   // A Sovereign act: `/api/delegate` co-signs at the member's Signet server-side (blocks until approved).
   authorizeEmissary: (emissaryDid) => post<DelegateResponse>('/api/delegate', { emissaryDid } satisfies DelegateRequest),
-  // Family spend governance — anticipated Warden endpoints (Hearthold follow-up). The decide POST triggers the
-  // parent's Signet (the PIN-gated verdict is the Signet's, out of band); this call may block on that approval.
-  spendPending: async () => (await get<{ pending: SpendApproval[] }>('/api/spend/pending')).pending,
+  // Family spend governance (contract per Aegis's reply):
+  // Q1 — pending lives on the SIGNET snapshot as PendingApproval(kind:'spend'); read + filter + map.
+  spendPending: async () => {
+    const snap = await get<SignetSnapshot>('/api/snapshot', SIGNET_BASE);
+    return snap.pending
+      .filter((p): p is PendingApproval & PendingSpendFields => (p as PendingSpendFields).kind === 'spend')
+      .map((p) => ({
+        id: p.id,
+        agent: p.agent ?? p.requester,
+        amountSat: p.amountSat ?? 0,
+        ...(p.unit ? { unit: p.unit } : {}),
+        purpose: p.summary ?? p.claim ?? '',
+        band: p.band ?? 'parent',
+        ...(p.escalation ? { escalation: p.escalation } : {}),
+        ...(p.sensitivityName ? { sensitivityName: p.sensitivityName } : {}),
+        requestedAt: p.receivedAt,
+      }));
+  },
+  // Receipts are a small WARDEN feed (autonomous notify-mode spends never enter the Signet's pending[]).
   spendReceipts: async () => (await get<{ receipts: SpendReceipt[] }>('/api/spend/receipts')).receipts,
-  decideSpend: (id, approve) => post<SpendDecisionResponse>('/api/spend/decide', { id, approve }),
+  // Q2 — decide at the SIGNET; the PIN is entered THERE, never in the Table. We send {id, approve} with NO pin:
+  // decline resolves fail-closed immediately; approve triggers the Signet's local PIN prompt and blocks until
+  // answered (or times out fail-closed). A compromised Table can decline/display but can never approve.
+  decideSpend: async (id, approve) => {
+    const r = await post<ApprovalDecisionResponse>('/api/approve', { id, approve }, SIGNET_BASE);
+    return { id: r.id, decision: r.decision === 'approved' ? 'approved' : 'declined' };
+  },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).
