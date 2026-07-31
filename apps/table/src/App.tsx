@@ -424,11 +424,11 @@ export function App(): React.JSX.Element {
     [refresh],
   );
 
-  // Decide an escalated agent spend — Approve triggers the parent's Signet (PIN-gated, out of band); Decline is
-  // fail-closed. Then refresh so it moves from the halt into the receipts feed.
-  const decideSpend = useCallback(
-    async (id: string, approve: boolean): Promise<void> => {
-      await source.decideSpend(id, approve);
+  // Decline an escalated agent spend — fail-closed, no PIN (Option 1: approve + PIN live at the Signet). Then
+  // refresh so it moves from the halt into the receipts feed.
+  const declineSpend = useCallback(
+    async (id: string): Promise<void> => {
+      await source.declineSpend(id);
       await refresh();
     },
     [refresh],
@@ -549,7 +549,7 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'spend' && (
-        <SpendPanel pending={spendPending} receipts={spendReceipts} onDecide={decideSpend} needsLogin={IS_LIVE && !member} />
+        <SpendPanel pending={spendPending} receipts={spendReceipts} onDecline={declineSpend} needsLogin={IS_LIVE && !member} />
       )}
 
       {view === 'table' && (

@@ -72,12 +72,12 @@ const delegations: DelegationRecord[] = [{ subjectDid: textEmissaryDid, credenti
 // Family spend governance (the 4 roleplay scenes). Two spends escalated to the parent (the halt); a feed of
 // past/autonomous spends (the observation). Deciding a pending one moves it into the receipts feed.
 const spendPending: SpendApproval[] = [
-  { id: 'spend-halt-1', agent: 'Sevenfold', amountSat: 20000, purpose: 'premium data asset', band: 'parent', escalation: 'over-limit', requestedAt: '2026-08-01T10:12:00Z' },
-  { id: 'spend-sens-1', agent: 'Hearthold', amountSat: 800, purpose: 'unlock a HIGH-sensitivity record', band: 'parent', escalation: 'sensitive', sensitivityName: 'HIGH', requestedAt: '2026-08-01T10:20:00Z' },
+  { id: 'spend-halt-1', agent: 'Sevenfold', amount: 20000, unit: 'sat', purpose: 'premium data asset', band: 'parent', requestedAt: '2026-08-01T10:12:00Z' },
+  { id: 'spend-sens-1', agent: 'Hearthold', amount: 800, unit: 'sat', purpose: 'unlock a HIGH-sensitivity record', band: 'parent', sensitivityName: 'HIGH', requestedAt: '2026-08-01T10:20:00Z' },
 ];
 const spendReceipts: SpendReceipt[] = [
-  { id: 'rcpt-auto-1', agent: 'Aegis', amountSat: 40, purpose: 'metered API fee', approver: 'standing', approved: true, paid: true, at: '2026-08-01T09:05:00Z', paymentHash: 'ph-demo-40' },
-  { id: 'rcpt-self-1', agent: 'Sevenfold', amountSat: 1500, purpose: 'dataset sample', band: 'agent', approver: 'self-notify', approved: true, paid: true, at: '2026-08-01T09:40:00Z' },
+  { id: 'rcpt-auto-1', agent: 'Aegis', amount: 40, unit: 'sat', purpose: 'metered API fee', approver: 'standing', approved: true, paid: true, at: '2026-08-01T09:05:00Z', paymentHash: 'ph-demo-40' },
+  { id: 'rcpt-self-1', agent: 'Sevenfold', amount: 1500, unit: 'sat', purpose: 'dataset sample', band: 'agent', approver: 'self-notify', approved: true, paid: true, at: '2026-08-01T09:40:00Z' },
 ];
 const parentDid = 'did:cid:demo-parent';
 
@@ -237,20 +237,19 @@ export const mockSource: DataSource = {
   async spendReceipts(): Promise<SpendReceipt[]> {
     return [...spendReceipts].sort((a, b) => b.at.localeCompare(a.at));
   },
-  async decideSpend(id, approve): Promise<SpendDecisionResponse> {
+  async declineSpend(id): Promise<SpendDecisionResponse> {
+    // Option 1: the Table can only DECLINE (fail-closed). Approve happens at the Signet, so the mock Table
+    // never settles a spend — a declined one lands in the feed as held/not-spent (approved:false ⇒ paid:false).
     const idx = spendPending.findIndex((s) => s.id === id);
     if (idx < 0) throw new Error(`no such pending spend: ${id}`);
     const [s] = spendPending.splice(idx, 1);
     if (!s) throw new Error(`no such pending spend: ${id}`);
-    // Approve → settles on the rail (paid); decline → fail-closed (approved:false ⇒ paid:false). A human
-    // decision, so the approver is the parent's Sovereign DID. Both land in the receipts feed.
     spendReceipts.push({
-      id: s.id, agent: s.agent, amountSat: s.amountSat, ...(s.unit ? { unit: s.unit } : {}), purpose: s.purpose, band: s.band,
-      approver: parentDid, approved: approve, paid: approve,
-      ...(approve ? {} : { reason: 'declined' as const }),
+      id: s.id, agent: s.agent, amount: s.amount, ...(s.unit ? { unit: s.unit } : {}), purpose: s.purpose, band: s.band,
+      approver: parentDid, approved: false, paid: false, reason: 'declined',
       at: new Date().toISOString(),
     });
-    return { id, decision: approve ? 'approved' : 'declined' };
+    return { id, decision: 'declined' };
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

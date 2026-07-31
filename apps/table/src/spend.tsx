@@ -2,18 +2,19 @@
  * Spend — the family's spend life (Aegis `SEVENFOLD-ASK-table-spend-surface.md`). flaxscrip (human parent)
  * governs agent Sovereigns, each with a parent-signed allowance; small spends self-authorize, big/sensitive
  * ones ESCALATE here. Two surfaces:
- *   1. Pending approvals — the HALT. A card per escalated spend (agent · amount · purpose · why it escalated)
- *      with Approve / Decline. The verdict is PIN-gated at the parent's Signet (out of band); Approve settles
- *      on the rail, Decline is fail-closed ("not spent").
- *   2. Receipts — the OBSERVATION. A feed of settled/autonomous spends (agent · amount · purpose · outcome ·
- *      who authorized it), so the parent sees "what did my agents spend" even when there was no prompt.
- * The Table only surfaces + triggers; the money + the PIN live below (Signet / Aegis Lightning rail).
+ *   1. Pending approvals — the HALT. A card per escalated spend (agent · amount · purpose · why it escalated).
+ *      Per DECISION-spend-pin-handshake (Option 1) the Table can ONLY **Decline** (fail-closed, no PIN);
+ *      **Approve + PIN live at the Signet's own surface** — so Approve here is a *nudge* ("Approve at your
+ *      Signet"), never a Table action. A compromised Table can display + decline, but never approve.
+ *   2. Receipts — the OBSERVATION. A feed of settled/autonomous spends (agent · amount · outcome · who
+ *      authorized it), reading fail-closed (declined/timeout ⇒ "held, not spent").
+ * The Table surfaces + declines; the money + the PIN live below (Signet / Aegis Lightning rail).
  */
 import { useState } from 'react';
 
 import type { SpendApproval, SpendReceipt } from './warden';
 
-const sat = (n: number): string => `${n.toLocaleString('en-US')} sat`;
+const amountLabel = (n: number, unit?: string): string => `${n.toLocaleString('en-US')} ${unit ?? 'sat'}`;
 
 /** The outcome line, reading fail-closed unambiguously. Invariant: approved:false ⇒ paid:false. */
 function outcomeOf(r: SpendReceipt): { cls: string; label: string } {
@@ -27,36 +28,40 @@ function outcomeOf(r: SpendReceipt): { cls: string; label: string } {
 /** A DID approver reads as "you" (the parent decided); the standing/self-notify/timeout tokens read as-is. */
 const approverOf = (a: string): string => (a.startsWith('did:') ? 'you' : a);
 
-/** Why an escalation reached the parent — a plain reason line (the band + the specific trigger). */
+/** Is this a sensitivity escalation (flag it "sensitive", not just "expensive")? */
+const isSensitive = (s: SpendApproval): boolean => s.sensitivityName === 'HIGH' || s.sensitivityName === 'SEALED';
+
+/** Why an escalation reached the parent — a plain reason line from the firmed fields (band · multifactor · sensitivity). */
 function reasonOf(s: SpendApproval): string {
-  if (s.band === 'multifactor') return 'multifactor — a second factor is required';
-  if (s.escalation === 'sensitive') return `parent band — sensitive${s.sensitivityName ? ` (${s.sensitivityName})` : ''}`;
-  if (s.escalation === 'over-limit') return 'parent band — over the agent self-limit';
+  if (s.multifactor || s.band === 'multifactor') return 'requires a second factor (multifactor)';
+  if (isSensitive(s)) return `parent band — sensitive (${s.sensitivityName})`;
+  if (s.band === 'parent') return 'parent band — over the agent self-limit';
   return `${s.band} band`;
 }
 
 export function SpendPanel({
   pending,
   receipts,
-  onDecide,
+  onDecline,
   needsLogin = false,
 }: {
   pending: SpendApproval[];
   receipts: SpendReceipt[];
-  /** Approve/decline an escalated spend — triggers the parent's Signet (PIN-gated, out of band). */
-  onDecide: (id: string, approve: boolean) => Promise<void>;
+  /** Decline an escalated spend — fail-closed, no PIN. (There is deliberately no approve action: approve + PIN
+   *  happen at the Signet's own surface, Option 1.) */
+  onDecline: (id: string) => Promise<void>;
   /** Live + no session: only the logged-in parent may decide. */
   needsLogin?: boolean;
 }): React.JSX.Element {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const decide = async (id: string, approve: boolean): Promise<void> => {
+  const decline = async (id: string): Promise<void> => {
     if (busy) return;
     setBusy(id);
     setError(null);
     try {
-      await onDecide(id, approve);
+      await onDecline(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -68,7 +73,7 @@ export function SpendPanel({
     <section className="spend">
       <div className="spend-head">
         <h2>Spend</h2>
-        <p className="spend-lead">Your agents self-authorize small spends; big or sensitive ones escalate to you. Approve or decline the halts; the feed is what settled without one.</p>
+        <p className="spend-lead">Your agents self-authorize small spends; big or sensitive ones escalate to you. Decline here to halt one; to <strong>approve</strong>, enter your PIN at your Signet — it never touches the Table.</p>
       </div>
 
       {needsLogin && <p className="spend-gate">Log in as the parent to see and decide agent spends.</p>}
@@ -83,20 +88,19 @@ export function SpendPanel({
               <div className="halt-card" key={s.id}>
                 <div className="halt-top">
                   <span className="halt-agent">{s.agent}</span>
-                  <span className={`halt-band ${s.escalation === 'sensitive' ? 'sensitive' : ''}`}>
-                    {s.escalation === 'sensitive' ? 'sensitive' : s.band}
-                  </span>
+                  <span className={`halt-band ${isSensitive(s) ? 'sensitive' : ''}`}>{isSensitive(s) ? 'sensitive' : s.band}</span>
                 </div>
-                <div className="halt-amount">{sat(s.amountSat)}</div>
+                <div className="halt-amount">{amountLabel(s.amount, s.unit)}</div>
                 <div className="halt-purpose">{s.purpose}</div>
                 <div className="halt-reason">{reasonOf(s)}</div>
                 <div className="halt-actions">
-                  <button className="decline" disabled={busy !== null} onClick={() => void decide(s.id, false)}>
+                  <button className="decline" disabled={busy !== null} onClick={() => void decline(s.id)}>
                     {busy === s.id ? '…' : 'Decline'}
                   </button>
-                  <button className="approve" disabled={busy !== null} onClick={() => void decide(s.id, true)}>
-                    {busy === s.id ? 'Approve on your Signet…' : 'Approve'}
-                  </button>
+                  {/* Approve is NOT a Table action (Option 1): the PIN is entered at the Signet's own surface. */}
+                  <span className="approve-nudge" title="Approve + enter your PIN at your Signet — it never touches the Table">
+                    Approve at your Signet ↗
+                  </span>
                 </div>
               </div>
             ))}
@@ -116,7 +120,7 @@ export function SpendPanel({
               return (
                 <li className={`receipt ${o.cls}`} key={r.id}>
                   <span className="receipt-agent">{r.agent}</span>
-                  <span className="receipt-amount">{sat(r.amountSat)}</span>
+                  <span className="receipt-amount">{amountLabel(r.amount, r.unit)}</span>
                   <span className="receipt-purpose">{r.purpose}</span>
                   <span className={`receipt-outcome ${o.cls}`}>{o.label}</span>
                   <span className="receipt-approver">{approverOf(r.approver)}</span>
