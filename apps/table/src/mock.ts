@@ -260,6 +260,11 @@ export const mockSource: DataSource = {
     // reveals a face at STANDING (a MEDIUM+ import would land obsidian until a step-up, also correct).
     vault.push({ id: c.credentialDid, kind: 'document', sensitivity: 1, sensitivityName: 'LOW', observedAt: c.receivedAt });
   },
+  async declineCard(credentialDid): Promise<void> {
+    // Fail-closed: it just leaves the queue; nothing enters the vault.
+    const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);
+    if (idx >= 0) inbox.splice(idx, 1);
+  },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.
     return () => {};

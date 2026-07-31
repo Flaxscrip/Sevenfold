@@ -182,6 +182,9 @@ export interface DataSource {
    *  leaves the inbound queue. Needs `POST /api/card/accept` (Hearthold follow-up — the endpoint is the
    *  named "import on accept" gesture; requested in `HEARTHOLD-ASK-card-accept.md`). */
   acceptCard(credentialDid: string): Promise<void>;
+  /** Decline an inbound card — fail-closed, nothing enters the vault; it leaves the queue.
+   *  `POST /api/card/decline`. */
+  declineCard(credentialDid: string): Promise<void>;
   /** The Scribe's live preview for the Contribute form — classify text WITHOUT storing (`POST /api/classify`).
    *  Lets the member see the proposed sensitivity ("MEDIUM — contains an address") before contributing. */
   classify(kind: string, text: string): Promise<ClassifyResponse>;
@@ -423,6 +426,9 @@ export const liveSource: DataSource = {
   // verify+queue) — we ignore the response body and refresh, tolerant of its final shape.
   acceptCard: async (credentialDid) => {
     await post<unknown>('/api/card/accept', { credentialDid });
+  },
+  declineCard: async (credentialDid) => {
+    await post<unknown>('/api/card/decline', { credentialDid });
   },
   classify: (kind, text) => post<ClassifyResponse>('/api/classify', { kind, text } satisfies ClassifyRequest),
   // Contribution goes THROUGH an Emissary daemon (routed by kind — image to the image Emissary), which signs

@@ -20,9 +20,12 @@ const shortDid = (did: string): string => (did.length > 24 ? `${did.slice(0, 14)
 export function InboundCard({
   evt,
   onAccept,
+  onDecline,
 }: {
   evt: CardReceivedEvent;
   onAccept: () => void;
+  /** Fail-closed: nothing enters the vault; the card leaves the queue. Always available (even unverified). */
+  onDecline?: () => void;
 }): React.JSX.Element {
   const [busy, setBusy] = useState(false);
 
@@ -57,6 +60,19 @@ export function InboundCard({
         </div>
 
         <div className="inbound-controls">
+          {onDecline && (
+            <button
+              className="decline"
+              disabled={busy}
+              title="Decline — fail-closed; nothing enters your vault"
+              onClick={() => {
+                setBusy(true);
+                onDecline();
+              }}
+            >
+              Decline
+            </button>
+          )}
           <button
             className="accept"
             disabled={busy || !evt.verified}

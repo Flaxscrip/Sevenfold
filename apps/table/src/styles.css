@@ -166,6 +166,9 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .card.inbound .provenance.verified { color: var(--accent); }
 .card.inbound .provenance.unverified { color: var(--sens-high); }
 /* Readability (present iff verified): does accepting yield the claims, or a provenance reference only? */
+.card.inbound .inbound-controls { display: flex; gap: 6px; }
+.card.inbound .inbound-controls .decline { background: none; color: var(--ink-dim); border: 1px solid var(--deck-edge); border-radius: 12px; padding: 4px 12px; cursor: pointer; font-size: 11px; }
+.card.inbound .inbound-controls .decline:disabled { opacity: 0.5; cursor: default; }
 .card.inbound .readability.readable { color: var(--accent); }
 .card.inbound .readability.provenance-only { color: var(--ink-dim); }
 .inbound-controls { display: flex; margin-top: 10px; }

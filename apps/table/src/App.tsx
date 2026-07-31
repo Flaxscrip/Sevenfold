@@ -251,6 +251,19 @@ export function App(): React.JSX.Element {
     [bus, refresh],
   );
 
+  // Decline an inbound card — fail-closed, nothing enters the vault; it leaves the queue.
+  const declineInbound = useCallback(
+    async (evt: CardReceivedEvent) => {
+      try {
+        await source.declineCard(evt.credentialDid);
+        await refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [refresh],
+  );
+
   // Reveal an obsidian MEDIUM+ card: request its face on demand. The Warden turns this into a REAL step-up
   // to the member's Signet (server-side; the client tier is ignored), escalated to the card's REQUIRED tier
   // — MEDIUM→CHALLENGE, HIGH→HUMAN, SEALED→MULTIFACTOR (Hearthold `5712cd1`). On approval the face returns
@@ -596,7 +609,7 @@ export function App(): React.JSX.Element {
           </div>
           <div className="spread">
             {inbound.map((evt) => (
-              <InboundCard key={evt.credentialDid} evt={evt} onAccept={() => void acceptInbound(evt)} />
+              <InboundCard key={evt.credentialDid} evt={evt} onAccept={() => void acceptInbound(evt)} onDecline={() => void declineInbound(evt)} />
             ))}
           </div>
         </section>

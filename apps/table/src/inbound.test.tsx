@@ -65,4 +65,12 @@ describe('InboundCard — born obsidian (G1) + provenance gate', () => {
     expect(html).not.toContain('provenance only');
     expect(html).not.toContain('claims included');
   });
+
+  test('Decline is offered when wired, and is available even on an unverified card (fail-closed exit)', () => {
+    const ok = renderToStaticMarkup(<InboundCard evt={evt({ verified: true })} onAccept={() => {}} onDecline={() => {}} />);
+    expect(ok).toContain('>Decline<');
+    // decline stays enabled even when accept is disabled (unverified)
+    const bad = renderToStaticMarkup(<InboundCard evt={evt({ verified: false })} onAccept={() => {}} onDecline={() => {}} />);
+    expect(bad).toMatch(/class="decline"(?![^>]*disabled)/);
+  });
 });
