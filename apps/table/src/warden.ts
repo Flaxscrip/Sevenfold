@@ -59,6 +59,16 @@ import type {
 import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse, DelegationRecord, ReceiptRecord, EmissaryStatus } from '@hearthold/control-types';
+
+/** An image (or other binary) attached to a contribution — LOCAL placeholder until Hearthold publishes the
+ *  `image` witness kind + payload shape (`SEVENFOLD-ASK-table-image-contribute.md` / their
+ *  `HEARTHOLD-ASK-image-witness-classify.md`; anticipated `{ mediaType, bytesB64 }`). The Warden captions it
+ *  with a local vision model, then the SAME sensitivity classifier + ingestion gate + triage apply — the client
+ *  never asserts a caption or sensitivity. Sent through the Emissary like any submission. */
+export interface WitnessAttachment {
+  mediaType: string;
+  bytesB64: string;
+}
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
@@ -117,8 +127,9 @@ export interface DataSource {
   /** Contribute a new observation THROUGH THE EMISSARY (`POST :4312/api/submit`). The Emissary daemon signs
    *  + submits to the Warden, which accepts it only because the Emissary holds a Sovereign-co-signed
    *  delegation (`isAuthorized`) — the witnessing model, not a direct Warden write. It lands born-obsidian
-   *  and surfaces in the triage tray on the next refresh / `submission-stored` SSE. */
-  contribute(kind: string, text: string): Promise<ReceiptRecord>;
+   *  and surfaces in the triage tray on the next refresh / `submission-stored` SSE. An optional `attachment`
+   *  (e.g. `kind:'image'`) is captioned + classified server-side; `text` is an optional note. */
+  contribute(kind: string, text: string, attachment?: WitnessAttachment): Promise<ReceiptRecord>;
   /** The co-located Emissary daemon's identity (`GET :4312/api/status`) — so Setup can show + offer to
    *  authorize it. null when no Emissary daemon is reachable (`:4312` down / not provisioned). */
   emissaryStatus(): Promise<EmissaryStatus | null>;
@@ -318,7 +329,9 @@ export const liveSource: DataSource = {
   classify: (kind, text) => post<ClassifyResponse>('/api/classify', { kind, text } satisfies ClassifyRequest),
   // Contribution goes THROUGH the Emissary daemon (:4312), which signs + submits to the Warden; the Warden
   // accepts it only because the Emissary is delegated. Never a direct Warden write (PVM witnessing model).
-  contribute: async (kind, text) => (await post<SubmitResponse>('/api/submit', { kind, text }, EMISSARY_BASE)).receipt,
+  // `attachment` (image bytes, base64) rides the submit for the vision-caption path — shape pending Hearthold.
+  contribute: async (kind, text, attachment) =>
+    (await post<SubmitResponse>('/api/submit', { kind, text, ...(attachment ? { attachment } : {}) }, EMISSARY_BASE)).receipt,
   emissaryStatus: async () => {
     // Best-effort: no daemon reachable (or no session) ⇒ null, and Setup shows "no Emissary".
     try {

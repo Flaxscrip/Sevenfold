@@ -184,10 +184,13 @@ export const mockSource: DataSource = {
     const { sensitivity, tags, reason } = mockScribe(kind, text);
     return { sensitivity, sensitivityName: nameOf(sensitivity), tags, reason, needsHumanConfirmation: sensitivity >= 2 };
   },
-  async contribute(kind, text): Promise<ReceiptRecord> {
+  async contribute(kind, text, attachment): Promise<ReceiptRecord> {
     // The Emissary submits → the Warden classifies + stores it born-obsidian → it lands in triage for the
     // member to confirm at a sensitivity (the existing reveal loop). Mock: enqueue and hand back a receipt.
-    const { sensitivity, tags, reason } = mockScribe(kind, text);
+    // For an image, the Warden would caption it with a vision model (server-side); the mock stands in a caption.
+    const isImage = kind === 'image' || !!attachment;
+    const captionText = isImage ? text?.trim() || 'An image (a vision model would caption this on the node)' : text;
+    const { sensitivity, tags, reason } = mockScribe(kind, captionText);
     const artefactId = `art-contrib-${Date.now()}`;
     queue.push({
       artefactId,
@@ -195,10 +198,10 @@ export const mockSource: DataSource = {
       observedAt: new Date().toISOString(),
       proposedSensitivity: sensitivity,
       proposedSensitivityName: nameOf(sensitivity),
-      tags,
-      reason,
+      tags: isImage ? [...tags, 'image'] : tags,
+      reason: isImage ? 'Scribe: captioned image (mock — the node runs a local vision model)' : reason,
     });
-    FACE_TEXT[artefactId] = text; // so the confirmed card reveals what was contributed
+    FACE_TEXT[artefactId] = captionText; // so the confirmed card reveals the caption/note
     return { id: artefactId, kind, status: 'submitted', sensitivityName: nameOf(sensitivity), at: new Date().toISOString() };
   },
   async emissaryStatus(): Promise<EmissaryStatus | null> {

@@ -25,11 +25,11 @@ const noopClassify = async (): Promise<ClassifyResponse> => ({
 });
 
 describe('ContributePanel', () => {
-  test('offers the observation-kind picker + a text field + a Contribute action', () => {
+  test('offers the observation-kind picker (incl. image) + a text field + a Contribute action', () => {
     const html = renderToStaticMarkup(<ContributePanel onContribute={noopContribute} onClassify={noopClassify} />);
     expect(html).toContain('kind-picker');
-    for (const k of ['document', 'location', 'book', 'link']) expect(html).toContain(`>${k}<`);
-    expect(html).toContain('contribute-text');
+    for (const k of ['document', 'location', 'book', 'link', 'image']) expect(html).toContain(`>${k}<`);
+    expect(html).toContain('contribute-text'); // default kind is text (document), so the textarea shows
     expect(html).toContain('Contribute');
   });
 

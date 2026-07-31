@@ -241,7 +241,16 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .scribe-verdict { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
 .contribute-submit { align-self: flex-start; background: var(--accent); color: var(--card-bg); border: none; border-radius: 22px; padding: 10px 22px; cursor: pointer; font-size: 13px; }
 .contribute-submit:disabled { opacity: 0.5; cursor: default; }
+.contribute-note { background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 12px; padding: 8px 12px; font-family: var(--font-body); font-size: 13px; }
 .contribute-done { margin-top: 16px; font-size: 13px; color: var(--ink); background: var(--card-bg); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; line-height: 1.5; }
+
+/* Image contribution — pick/drop, downscaled + captioned on the node (no client-side Scribe preview). */
+.image-drop { border: 1.5px dashed var(--deck-edge); border-radius: 14px; min-height: 140px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 12px; text-align: center; transition: border-color 0.15s; }
+.image-drop:hover, .image-drop.has-image { border-color: var(--accent); }
+.image-drop-hint { color: var(--ink-dim); font-size: 12px; }
+.image-preview { max-width: 100%; max-height: 260px; border-radius: 8px; }
+.image-file-input { display: none; }
+.image-note { margin: 0; }
 
 /* Setup — Emissaries (the authorization surface). */
 .setup { max-width: 640px; }

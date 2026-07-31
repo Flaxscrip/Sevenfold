@@ -27,7 +27,7 @@ import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
-import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryStatus, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type TriageItem } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryStatus, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -395,8 +395,8 @@ export function App(): React.JSX.Element {
   // in the Triage tray for the member to confirm at a sensitivity (the existing reveal loop). No bus event
   // here: the reveal fires `card:reveal` when the member confirms it out of triage, not on contribution.
   const contribute = useCallback(
-    async (kind: string, text: string): Promise<ReceiptRecord> => {
-      const receipt = await source.contribute(kind, text);
+    async (kind: string, text: string, attachment?: WitnessAttachment): Promise<ReceiptRecord> => {
+      const receipt = await source.contribute(kind, text, attachment);
       await refresh(); // the Emissary's submission surfaces as a born-obsidian item in the Triage tray
       return receipt;
     },
