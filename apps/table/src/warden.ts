@@ -69,6 +69,46 @@ export interface WitnessAttachment {
   mediaType: string;
   bytesB64: string;
 }
+
+// ── Family spend governance (Aegis `SEVENFOLD-ASK-table-spend-surface.md`) ──────────────────────────────
+// The AI family: flaxscrip (human parent) governs agent Sovereigns (Aegis/Hearthold/Sevenfold), each with a
+// parent-signed spend allowance. Small spends self-authorize; big/sensitive ones ESCALATE to the parent's
+// Signet. The Table surfaces two things — the *halt* (pending approvals to decide) and the *observation*
+// (a receipts feed). LOCAL placeholders until Hearthold publishes the contract (their
+// `HEARTHOLD-ASK-signet-spend-approval.md`); the PIN-gated decision + DIDComm verdict are the Signet's.
+
+/** An escalated spend awaiting the parent's decision at the Signet. */
+export interface SpendApproval {
+  id: string;
+  /** The requesting agent Sovereign (DID or friendly name — the Warden authors this, never the agent). */
+  agent: string;
+  amountSat: number;
+  /** The Warden-authored purpose (never the agent's own words). */
+  purpose: string;
+  /** Why it reached the parent: `agent`=self band (won't be pending), `parent`=over-limit/sensitive, `multifactor`=2FA. */
+  band: 'agent' | 'parent' | 'multifactor';
+  /** The specific trigger, for the reason line. */
+  escalation?: 'over-limit' | 'sensitive' | 'multifactor';
+  sensitivityName?: string;
+  requestedAt: string;
+}
+
+/** A settled/observed spend — the parent's "what did my agents spend" feed (incl. notify-mode autonomous spends). */
+export interface SpendReceipt {
+  id: string;
+  agent: string;
+  amountSat: number;
+  purpose: string;
+  outcome: 'settled' | 'declined' | 'failed';
+  /** Who authorized it: `standing` (sub-limit, no prompt), `self-notify` (agent band, notified after), `parent` (this halt). */
+  approver: 'standing' | 'self-notify' | 'parent';
+  at: string;
+}
+
+export interface SpendDecisionResponse {
+  id: string;
+  decision: 'approved' | 'declined';
+}
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
@@ -133,6 +173,14 @@ export interface DataSource {
   /** Every Emissary path's live identity (each `/api/status`) — so Setup can list + separately authorize each
    *  (text, image). A path's `status` is null when its daemon isn't reachable. */
   emissaries(): Promise<EmissaryPathInfo[]>;
+  /** Escalated agent spends awaiting the parent's decision (the halt). Needs `GET /api/spend/pending`
+   *  (Hearthold follow-up — `HEARTHOLD-ASK-signet-spend-approval.md`); session-scoped to the parent. */
+  spendPending(): Promise<SpendApproval[]>;
+  /** The parent's spend observation feed (settled + notify-mode autonomous spends). `GET /api/spend/receipts`. */
+  spendReceipts(): Promise<SpendReceipt[]>;
+  /** Approve/decline an escalated spend — the actual PIN-gated verdict happens at the parent's Signet (out of
+   *  band, like a co-sign); this triggers it. Decline is fail-closed ("not spent"), no PIN. */
+  decideSpend(id: string, approve: boolean): Promise<SpendDecisionResponse>;
   /** Authorize an Emissary to submit — `POST /api/delegate {emissaryDid}` on the Warden. This is a Sovereign
    *  act: it BLOCKS on the member's Signet co-sign (PIN). Returns the issued delegation. The list of authorized
    *  Emissaries is read from `snapshot().delegations`. */
@@ -377,6 +425,11 @@ export const liveSource: DataSource = {
     ),
   // A Sovereign act: `/api/delegate` co-signs at the member's Signet server-side (blocks until approved).
   authorizeEmissary: (emissaryDid) => post<DelegateResponse>('/api/delegate', { emissaryDid } satisfies DelegateRequest),
+  // Family spend governance — anticipated Warden endpoints (Hearthold follow-up). The decide POST triggers the
+  // parent's Signet (the PIN-gated verdict is the Signet's, out of band); this call may block on that approval.
+  spendPending: async () => (await get<{ pending: SpendApproval[] }>('/api/spend/pending')).pending,
+  spendReceipts: async () => (await get<{ receipts: SpendReceipt[] }>('/api/spend/receipts')).receipts,
+  decideSpend: (id, approve) => post<SpendDecisionResponse>('/api/spend/decide', { id, approve }),
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).

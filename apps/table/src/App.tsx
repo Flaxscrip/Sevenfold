@@ -27,7 +27,8 @@ import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryPathInfo, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type TriageItem, type WitnessAttachment } from './warden';
+import { SpendPanel } from './spend';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryPathInfo, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -40,7 +41,7 @@ const SESSION_TIER = 1;
 
 // Events that mean "the vault or queue changed underneath us" — refetch when they arrive. `card-received`
 // (kebab, the Warden's SSE convention) fires when a counterparty passes us a card — refresh the inbound queue.
-const REFRESH_EVENTS = new Set(['triage-confirmed', 'submission-stored', 'card-received']);
+const REFRESH_EVENTS = new Set(['triage-confirmed', 'submission-stored', 'card-received', 'spend-requested', 'spend-settled', 'spend-declined']);
 
 // Mark candidates the Table tracks — achievements over a saved-query kind. Small demo thresholds; the
 // Warden re-counts on claim. (A Mark is claimed, never imposed — §5.)
@@ -86,10 +87,13 @@ export function App(): React.JSX.Element {
   const [loggingIn, setLoggingIn] = useState(false);
   // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
   const [sessionRequired, setSessionRequired] = useState(false);
-  // Which screen is showing: the play surface, the Contribute (write) screen, or Setup (authorize Emissaries).
-  const [view, setView] = useState<'table' | 'contribute' | 'setup'>('table');
+  // Which screen is showing: the play surface, Contribute (write), Setup (Emissaries), or Spend (family governance).
+  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend'>('table');
   // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
   const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
+  // Family spend governance: escalated spends awaiting the parent (the halt) + the receipts feed (observation).
+  const [spendPending, setSpendPending] = useState<SpendApproval[]>([]);
+  const [spendReceipts, setSpendReceipts] = useState<SpendReceipt[]>([]);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -127,6 +131,13 @@ export function App(): React.JSX.Element {
     setInbound(inb);
     setFaces(faceMap);
     setEmissaries(emi);
+    // Family spend surfaces — best-effort (a node without the spend endpoints just shows empty).
+    const [sp, sr] = await Promise.all([
+      source.spendPending().catch(() => [] as SpendApproval[]),
+      source.spendReceipts().catch(() => [] as SpendReceipt[]),
+    ]);
+    setSpendPending(sp);
+    setSpendReceipts(sr);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -413,6 +424,16 @@ export function App(): React.JSX.Element {
     [refresh],
   );
 
+  // Decide an escalated agent spend — Approve triggers the parent's Signet (PIN-gated, out of band); Decline is
+  // fail-closed. Then refresh so it moves from the halt into the receipts feed.
+  const decideSpend = useCallback(
+    async (id: string, approve: boolean): Promise<void> => {
+      await source.decideSpend(id, approve);
+      await refresh();
+    },
+    [refresh],
+  );
+
   // Per-path Contribute gate: is the Emissary that witnesses THIS kind reachable AND authorized (its DID is in
   // the Warden's delegation record)? `image` routes to the image Emissary, text kinds to the text one.
   const emissaryReady = useCallback(
@@ -507,6 +528,9 @@ export function App(): React.JSX.Element {
         <button className={view === 'setup' ? 'active' : ''} onClick={() => setView('setup')}>
           Setup
         </button>
+        <button className={view === 'spend' ? 'active' : ''} onClick={() => setView('spend')}>
+          Spend{spendPending.length > 0 && <span className="halt-count">{spendPending.length}</span>}
+        </button>
       </nav>
 
       {error && <p className="error">Warden error: {error}</p>}
@@ -522,6 +546,10 @@ export function App(): React.JSX.Element {
 
       {view === 'setup' && (
         <SetupPanel emissaries={emissaries} delegations={snapshot?.delegations ?? []} onAuthorize={authorizeEmissary} needsLogin={IS_LIVE && !member} />
+      )}
+
+      {view === 'spend' && (
+        <SpendPanel pending={spendPending} receipts={spendReceipts} onDecide={decideSpend} needsLogin={IS_LIVE && !member} />
       )}
 
       {view === 'table' && (

@@ -271,6 +271,39 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
 .authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }
 
+/* Family spend — pending approvals (the halt) + receipts feed (the observation). */
+.table-nav .halt-count, .spend h3 .halt-count { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 5px; border-radius: 8px; background: var(--sens-high); color: var(--card-bg); font-size: 10px; font-family: var(--font-body); vertical-align: middle; }
+.spend { max-width: 680px; }
+.spend-head h2 { font-family: var(--font-display); font-size: 20px; color: var(--ink); margin: 0 0 4px; }
+.spend-lead { font-size: 13px; color: var(--ink-dim); margin: 0 0 18px; line-height: 1.55; }
+.spend-gate { font-size: 13px; color: var(--ink-dim); }
+.spend-block { margin-bottom: 22px; }
+.spend-block h3 { font-family: var(--font-display); font-size: 14px; color: var(--ink); margin: 0 0 10px; }
+.spend-none { font-size: 12px; color: var(--ink-dim); font-style: italic; margin: 0; }
+.halt-cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.halt-card { flex: 1 1 260px; background: var(--card-bg); border: 1px solid var(--deck-edge); border-radius: 14px; padding: 14px; }
+.halt-top { display: flex; justify-content: space-between; align-items: center; }
+.halt-agent { font-family: var(--font-display); font-size: 14px; color: var(--ink); }
+.halt-band { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-dim); border: 1px solid var(--deck-edge); border-radius: 10px; padding: 2px 8px; }
+.halt-band.sensitive { color: var(--sens-high); border-color: var(--sens-high); }
+.halt-amount { font-family: var(--font-display); font-size: 22px; color: var(--accent); margin: 8px 0 2px; }
+.halt-purpose { font-size: 13px; color: var(--ink); }
+.halt-reason { font-size: 11px; color: var(--ink-dim); margin-top: 4px; }
+.halt-actions { display: flex; gap: 8px; margin-top: 12px; }
+.halt-actions button { flex: 1; border-radius: 16px; padding: 7px 12px; cursor: pointer; font-size: 12px; }
+.halt-actions .approve { background: var(--accent); color: var(--card-bg); border: none; }
+.halt-actions .decline { background: none; color: var(--ink-dim); border: 1px solid var(--deck-edge); }
+.halt-actions button:disabled { opacity: 0.6; cursor: default; }
+.receipts-feed { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.receipt { display: flex; gap: 10px; align-items: baseline; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: var(--card-bg); flex-wrap: wrap; }
+.receipt-agent { font-family: var(--font-display); color: var(--ink); min-width: 80px; }
+.receipt-amount { color: var(--accent); }
+.receipt-purpose { color: var(--ink-dim); flex: 1; }
+.receipt-outcome.settled { color: var(--accent); }
+.receipt-outcome.declined, .receipt-outcome.failed { color: var(--sens-high); }
+.receipt-approver { color: var(--ink-dim); font-size: 10px; text-transform: uppercase; }
+.receipt-at { color: var(--ink-dim); font-size: 10px; }
+
 .oracle { margin-bottom: 24px; }
 .divine-bar { display: flex; gap: 8px; max-width: 640px; }
 .divine-bar input { flex: 1; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 22px; padding: 10px 16px; font-family: var(--font-body); font-size: 13px; }

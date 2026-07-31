@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, ReceiptRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -68,6 +68,17 @@ const inbox: CardReceivedEvent[] = [
 const textEmissaryDid = 'did:cid:demo-emissary';
 const imageEmissaryDid = 'did:cid:demo-image-emissary';
 const delegations: DelegationRecord[] = [{ subjectDid: textEmissaryDid, credentialDid: 'did:cid:demo-delegation' }];
+
+// Family spend governance (the 4 roleplay scenes). Two spends escalated to the parent (the halt); a feed of
+// past/autonomous spends (the observation). Deciding a pending one moves it into the receipts feed.
+const spendPending: SpendApproval[] = [
+  { id: 'spend-halt-1', agent: 'Sevenfold', amountSat: 20000, purpose: 'premium data asset', band: 'parent', escalation: 'over-limit', requestedAt: '2026-08-01T10:12:00Z' },
+  { id: 'spend-sens-1', agent: 'Hearthold', amountSat: 800, purpose: 'unlock a HIGH-sensitivity record', band: 'parent', escalation: 'sensitive', sensitivityName: 'HIGH', requestedAt: '2026-08-01T10:20:00Z' },
+];
+const spendReceipts: SpendReceipt[] = [
+  { id: 'rcpt-auto-1', agent: 'Aegis', amountSat: 40, purpose: 'metered API fee', outcome: 'settled', approver: 'standing', at: '2026-08-01T09:05:00Z' },
+  { id: 'rcpt-self-1', agent: 'Sevenfold', amountSat: 1500, purpose: 'dataset sample', outcome: 'settled', approver: 'self-notify', at: '2026-08-01T09:40:00Z' },
+];
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
@@ -218,6 +229,21 @@ export const mockSource: DataSource = {
     const rec = { subjectDid: emissaryDid, credentialDid: `did:cid:demo-delegation-${Date.now()}` };
     if (!delegations.some((d) => d.subjectDid === emissaryDid)) delegations.push(rec);
     return rec;
+  },
+  async spendPending(): Promise<SpendApproval[]> {
+    return [...spendPending];
+  },
+  async spendReceipts(): Promise<SpendReceipt[]> {
+    return [...spendReceipts].sort((a, b) => b.at.localeCompare(a.at));
+  },
+  async decideSpend(id, approve): Promise<SpendDecisionResponse> {
+    const idx = spendPending.findIndex((s) => s.id === id);
+    if (idx < 0) throw new Error(`no such pending spend: ${id}`);
+    const [s] = spendPending.splice(idx, 1);
+    if (!s) throw new Error(`no such pending spend: ${id}`);
+    // Approve → settles on the rail; decline → fail-closed ("not spent"). Both land in the receipts feed.
+    spendReceipts.push({ id: s.id, agent: s.agent, amountSat: s.amountSat, purpose: s.purpose, outcome: approve ? 'settled' : 'declined', approver: 'parent', at: new Date().toISOString() });
+    return { id, decision: approve ? 'approved' : 'declined' };
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);
