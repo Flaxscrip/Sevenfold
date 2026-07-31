@@ -53,7 +53,7 @@ export function ContributePanel({
   onContribute,
   onClassify,
   needsLogin = false,
-  hasEmissary = true,
+  emissaryReady = () => true,
 }: {
   /** Contribute via the Emissary (born-obsidian → triage). Returns the Emissary's submit receipt. */
   onContribute: (kind: string, text: string, attachment?: WitnessAttachment) => Promise<ReceiptRecord>;
@@ -61,8 +61,9 @@ export function ContributePanel({
   onClassify: (kind: string, text: string) => Promise<ClassifyResponse>;
   /** Live + no session: contributing is a scoped write, so gate it behind login. */
   needsLogin?: boolean;
-  /** No Emissary authorized yet → contribution has no witness. Direct the member to Setup first. */
-  hasEmissary?: boolean;
+  /** Is the Emissary for THIS kind's path authorized? Per-path: `image` needs the image Emissary, text kinds the
+   *  text one. When its path isn't authorized, Contribute directs the member to Setup for that path. */
+  emissaryReady?: (kind: string) => boolean;
 }): React.JSX.Element {
   const [kind, setKind] = useState<string>('document');
   const [text, setText] = useState('');
@@ -137,8 +138,8 @@ export function ContributePanel({
 
       {needsLogin ? (
         <p className="contribute-gate">Log in as a member to contribute — a card is a scoped write to your vault.</p>
-      ) : !hasEmissary ? (
-        <p className="contribute-gate">No Emissary is authorized yet. Authorize one in <strong>Setup</strong> first — an observation needs a witness to submit it.</p>
+      ) : !emissaryReady(kind) ? (
+        <p className="contribute-gate">The {isImage ? 'Image' : 'Text'} Emissary isn't authorized yet. Authorize it in <strong>Setup</strong> — this path needs its own witness to submit.</p>
       ) : (
         <form
           className="contribute-form"

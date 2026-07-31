@@ -1,27 +1,27 @@
 /**
- * Setup — Emissaries. The authorization surface "above the Table": before an Emissary (the witness) may
- * submit observations into the vault, the Sovereign must DELEGATE submission authority to it. That
- * delegation is the PVM gate — the Warden refuses an un-delegated Emissary. Authorizing is a Sovereign act:
- * it co-signs at the Signet (PIN), so this panel only exists meaningfully for a logged-in member.
+ * Setup — Emissaries. The authorization surface "above the Table": before an Emissary (a witness) may submit
+ * observations into the vault, the Sovereign must DELEGATE submission authority to it. That delegation is the
+ * PVM gate — the Warden refuses an un-delegated Emissary. Authorizing is a Sovereign act: it co-signs at the
+ * Signet (PIN), so this panel only exists meaningfully for a logged-in member.
  *
- * The co-located Emissary daemon's DID is auto-discovered (`:4312/api/status`) so the common case is one
- * click ("Authorize this Emissary"); a manual DID field covers a remote/device Emissary enrolled later.
- * The list of authorized Emissaries is the Warden's own delegation record (`snapshot().delegations`).
+ * PER-PATH: each data path is its own Emissary, authorized SEPARATELY — the text Emissary (delegated for the
+ * text kinds) and the image Emissary (delegated only for `image`). A compromised path can't reach another. Each
+ * is auto-discovered from its own `/api/status`; the authorized set is the Warden's own `snapshot().delegations`.
  */
 import { useState } from 'react';
 
-import type { DelegationRecord, EmissaryStatus } from './warden';
+import type { DelegationRecord, EmissaryPathInfo } from './warden';
 
 const shortDid = (did: string): string => (did.length > 26 ? `${did.slice(0, 16)}…${did.slice(-6)}` : did);
 
 export function SetupPanel({
-  emissary,
+  emissaries,
   delegations,
   onAuthorize,
   needsLogin = false,
 }: {
-  /** The co-located Emissary daemon's identity, or null if `:4312` isn't reachable. */
-  emissary: EmissaryStatus | null;
+  /** Each Emissary path (text, image), with its live identity (or null if its daemon isn't reachable). */
+  emissaries: EmissaryPathInfo[];
   /** The Warden's authorized Emissaries (its own delegation record). */
   delegations: DelegationRecord[];
   /** Delegate submission authority to an Emissary DID — blocks on the Sovereign's Signet co-sign. */
@@ -56,8 +56,8 @@ export function SetupPanel({
         <h2>Emissaries</h2>
         <p className="setup-lead">
           An Emissary is a <em>witness</em> — it submits observations into your vault. Nothing it sends is accepted
-          until you <strong>authorize</strong> it: a delegation you co-sign at your Signet. This is the gate; the
-          Warden refuses an un-delegated Emissary.
+          until you <strong>authorize</strong> it: a delegation you co-sign at your Signet. Each path (text, image)
+          is its own Emissary, authorized <strong>separately</strong> — so a compromised path can't reach another.
         </p>
       </div>
 
@@ -66,23 +66,29 @@ export function SetupPanel({
       ) : (
         <>
           <div className="setup-block">
-            <h3>This node's Emissary</h3>
-            {emissary ? (
-              <div className="emissary-row">
-                <span className="emissary-did" title={emissary.identity.did}>
-                  ◈ {shortDid(emissary.identity.did)}
-                </span>
-                {isAuthorized(emissary.identity.did) ? (
-                  <span className="authz-badge on">✓ authorized</span>
+            <h3>Paths</h3>
+            {emissaries.map((e) => (
+              <div className="emissary-row" key={e.path}>
+                <span className="emissary-path-label">{e.label}</span>
+                {e.status ? (
+                  <>
+                    <span className="emissary-did" title={e.status.identity.did}>
+                      ◈ {shortDid(e.status.identity.did)}
+                    </span>
+                    <span className="emissary-kinds">{e.kinds.join(' · ')}</span>
+                    {isAuthorized(e.status.identity.did) ? (
+                      <span className="authz-badge on">✓ authorized</span>
+                    ) : (
+                      <button className="authorize-btn" disabled={busy !== null} onClick={() => void authorize(e.status!.identity.did)}>
+                        {busy === e.status.identity.did ? 'Approve on your Signet…' : 'Authorize'}
+                      </button>
+                    )}
+                  </>
                 ) : (
-                  <button className="authorize-btn" disabled={busy !== null} onClick={() => void authorize(emissary.identity.did)}>
-                    {busy === emissary.identity.did ? 'Approve on your Signet…' : 'Authorize this Emissary'}
-                  </button>
+                  <span className="emissary-none">not reachable — Aegis provisions this path's daemon</span>
                 )}
               </div>
-            ) : (
-              <p className="emissary-none">No Emissary daemon reachable (:4312). Aegis provisions it per node.</p>
-            )}
+            ))}
           </div>
 
           <div className="setup-block">

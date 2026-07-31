@@ -259,7 +259,9 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .setup-gate { font-size: 13px; color: var(--ink-dim); }
 .setup-block { margin-bottom: 20px; }
 .setup-block h3 { font-family: var(--font-display); font-size: 14px; color: var(--ink); margin: 0 0 8px; }
-.emissary-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.emissary-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.emissary-path-label { font-family: var(--font-display); font-size: 13px; color: var(--ink); min-width: 108px; }
+.emissary-kinds { font-size: 10px; color: var(--ink-dim); }
 .emissary-did, .authz-list li { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--ink); }
 .emissary-none { font-size: 12px; color: var(--ink-dim); font-style: italic; margin: 0; }
 .authz-badge.on { color: var(--accent); font-size: 12px; }

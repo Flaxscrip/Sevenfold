@@ -51,9 +51,10 @@ describe('ContributePanel', () => {
     expect(html).not.toContain('contribute-form');
   });
 
-  test('with no authorized Emissary, contribution is gated to Setup (the witness is required)', () => {
-    const html = renderToStaticMarkup(<ContributePanel onContribute={noopContribute} onClassify={noopClassify} hasEmissary={false} />);
-    expect(html).toContain('No Emissary is authorized');
+  test('when the selected kind’s Emissary path is not authorized, contribution is gated to Setup (per-path)', () => {
+    const html = renderToStaticMarkup(<ContributePanel onContribute={noopContribute} onClassify={noopClassify} emissaryReady={() => false} />);
+    // default kind is a text kind → names the Text Emissary path
+    expect(html).toContain('Text Emissary');
     expect(html).toContain('Setup');
     expect(html).not.toContain('contribute-form');
   });

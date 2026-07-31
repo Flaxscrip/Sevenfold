@@ -130,9 +130,9 @@ export interface DataSource {
    *  and surfaces in the triage tray on the next refresh / `submission-stored` SSE. An optional `attachment`
    *  (e.g. `kind:'image'`) is captioned + classified server-side; `text` is an optional note. */
   contribute(kind: string, text: string, attachment?: WitnessAttachment): Promise<ReceiptRecord>;
-  /** The co-located Emissary daemon's identity (`GET :4312/api/status`) — so Setup can show + offer to
-   *  authorize it. null when no Emissary daemon is reachable (`:4312` down / not provisioned). */
-  emissaryStatus(): Promise<EmissaryStatus | null>;
+  /** Every Emissary path's live identity (each `/api/status`) — so Setup can list + separately authorize each
+   *  (text, image). A path's `status` is null when its daemon isn't reachable. */
+  emissaries(): Promise<EmissaryPathInfo[]>;
   /** Authorize an Emissary to submit — `POST /api/delegate {emissaryDid}` on the Warden. This is a Sovereign
    *  act: it BLOCKS on the member's Signet co-sign (PIN). Returns the issued delegation. The list of authorized
    *  Emissaries is read from `snapshot().delegations`. */
@@ -169,10 +169,39 @@ const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http:/
 // The Signet daemon (the member's second factor) — a SEPARATE origin from the Warden. Login's middle hop
 // (sign the challenge) goes here; the browser stays keyless — the Signet signs, human-gated by PIN.
 const SIGNET_BASE = (import.meta.env.VITE_SIGNET_URL as string | undefined) ?? 'http://127.0.0.1:4311';
-// The Emissary daemon (the witness) — a THIRD control origin. The browser POSTs {kind,text} to its submit
-// route; the Emissary daemon holds the Emissary key and signs, so the browser stays keyless (same split as
-// the Signet). Contribution flows through here, never a direct Warden write (the PVM witnessing model).
+// The Emissary daemons (the witnesses) — control origins the browser POSTs {kind,text[,attachment]} to; each
+// daemon holds its own key and signs, so the browser stays keyless (same split as the Signet). Contribution
+// flows through these, never a direct Warden write (the PVM witnessing model).
+//
+// PER-PATH (Aegis's security model): each data path is its OWN Emissary with its OWN authorization, so a
+// compromised path can't reach another. Text kinds → the text Emissary; `image` → a dedicated image Emissary
+// (which turns bytes into a Keymaster asset — base64 stays on local HTTP, never DIDComm). The Table routes by
+// kind; Setup authorizes each separately (a delegation scoped to `image` genuinely confines that Emissary, since
+// the Warden is wiring kind-enforcement).
 const EMISSARY_BASE = (import.meta.env.VITE_EMISSARY_URL as string | undefined) ?? 'http://127.0.0.1:4312';
+const IMAGE_EMISSARY_BASE = (import.meta.env.VITE_IMAGE_EMISSARY_URL as string | undefined) ?? 'http://127.0.0.1:4313';
+
+/** One Emissary path (a witness surface). `kinds` are the observation kinds it's delegated for (informational
+ *  in the Table; the Warden enforces the delegation). `status` is its live identity (`/api/status`) or null when
+ *  the daemon isn't reachable (not provisioned / down). */
+export interface EmissaryPathInfo {
+  path: string;
+  label: string;
+  kinds: string[];
+  url: string;
+  status: EmissaryStatus | null;
+}
+
+// The paths the Table knows. Extend this list to add a path; nothing else changes.
+const EMISSARY_PATHS: Omit<EmissaryPathInfo, 'status'>[] = [
+  { path: 'text', label: 'Text Emissary', url: EMISSARY_BASE, kinds: ['document', 'location', 'book', 'link', 'event', 'activity', 'browsing'] },
+  { path: 'image', label: 'Image Emissary', url: IMAGE_EMISSARY_BASE, kinds: ['image'] },
+];
+
+/** Which Emissary path witnesses a given kind. `image` → the image path; everything else → text. */
+export function emissaryPathForKind(kind: string): string {
+  return kind === 'image' ? 'image' : 'text';
+}
 
 // ── Control-plane session (Phase 2/3). The DTOs are published in `@hearthold/control-types` (Hearthold
 // `7029ea4`); we consume them directly (no local placeholders). The member's OWN wallet/Signet produces
@@ -327,19 +356,25 @@ export const liveSource: DataSource = {
     await post<unknown>('/api/card/accept', { credentialDid });
   },
   classify: (kind, text) => post<ClassifyResponse>('/api/classify', { kind, text } satisfies ClassifyRequest),
-  // Contribution goes THROUGH the Emissary daemon (:4312), which signs + submits to the Warden; the Warden
-  // accepts it only because the Emissary is delegated. Never a direct Warden write (PVM witnessing model).
-  // `attachment` (image bytes, base64) rides the submit for the vision-caption path — shape pending Hearthold.
-  contribute: async (kind, text, attachment) =>
-    (await post<SubmitResponse>('/api/submit', { kind, text, ...(attachment ? { attachment } : {}) }, EMISSARY_BASE)).receipt,
-  emissaryStatus: async () => {
-    // Best-effort: no daemon reachable (or no session) ⇒ null, and Setup shows "no Emissary".
-    try {
-      return (await get<{ status: EmissaryStatus }>('/api/status', EMISSARY_BASE)).status;
-    } catch {
-      return null;
-    }
+  // Contribution goes THROUGH an Emissary daemon (routed by kind — image to the image Emissary), which signs
+  // + submits to the Warden; the Warden accepts it only because that Emissary is delegated. Never a direct
+  // Warden write (PVM witnessing model). `attachment` (image bytes, base64) rides local HTTP to the image
+  // Emissary, which makes a Keymaster asset — base64 never enters DIDComm. Wire shape pending Hearthold.
+  contribute: async (kind, text, attachment) => {
+    const base = emissaryPathForKind(kind) === 'image' ? IMAGE_EMISSARY_BASE : EMISSARY_BASE;
+    return (await post<SubmitResponse>('/api/submit', { kind, text, ...(attachment ? { attachment } : {}) }, base)).receipt;
   },
+  emissaries: async () =>
+    // Discover every path's identity independently — best-effort per path (a down/unprovisioned daemon ⇒ null).
+    Promise.all(
+      EMISSARY_PATHS.map(async (p) => {
+        try {
+          return { ...p, status: (await get<{ status: EmissaryStatus }>('/api/status', p.url)).status };
+        } catch {
+          return { ...p, status: null };
+        }
+      }),
+    ),
   // A Sovereign act: `/api/delegate` co-signs at the member's Signet server-side (blocks until approved).
   authorizeEmissary: (emissaryDid) => post<DelegateResponse>('/api/delegate', { emissaryDid } satisfies DelegateRequest),
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so

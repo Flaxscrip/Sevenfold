@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryStatus, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, ReceiptRecord, RecallResultView, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, ReceiptRecord, RecallResultView, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -61,11 +61,13 @@ const inbox: CardReceivedEvent[] = [
   { credentialDid: 'did:cid:vc-endorse-passed', schemaDid: 'did:cid:schema-endorse', from: 'did:cid:demo-member-carol', verified: false, receivedAt: '2026-07-25T09:05:00Z', owner: 'did:cid:demo-warden' },
 ];
 
-// The co-located Emissary (the witness) and the Sovereign's delegations to it. The demo ships with the
-// Emissary already authorized, so Contribute works out of the box; the Setup tab shows it + lets you
-// authorize another. (Live, this comes from `:4312/api/status` + `snapshot().delegations`.)
-const emissaryDid = 'did:cid:demo-emissary';
-const delegations: DelegationRecord[] = [{ subjectDid: emissaryDid, credentialDid: 'did:cid:demo-delegation' }];
+// Per-path Emissaries (witness surfaces). The demo ships the TEXT Emissary authorized (so text Contribute works
+// out of the box) but the IMAGE Emissary UN-authorized — so the Setup tab shows the per-path authorize gesture,
+// and image Contribute stays gated until you grant it. (Live, this comes from each path's `/api/status` +
+// `snapshot().delegations`.)
+const textEmissaryDid = 'did:cid:demo-emissary';
+const imageEmissaryDid = 'did:cid:demo-image-emissary';
+const delegations: DelegationRecord[] = [{ subjectDid: textEmissaryDid, credentialDid: 'did:cid:demo-delegation' }];
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
@@ -204,13 +206,13 @@ export const mockSource: DataSource = {
     FACE_TEXT[artefactId] = captionText; // so the confirmed card reveals the caption/note
     return { id: artefactId, kind, status: 'submitted', sensitivityName: nameOf(sensitivity), at: new Date().toISOString() };
   },
-  async emissaryStatus(): Promise<EmissaryStatus | null> {
-    return {
-      identity: { role: 'emissary', name: 'hearthold-emissary', did: emissaryDid },
-      nodeUrl: 'http://flaxlap.local:4222',
-      wardenDid: 'did:cid:demo-warden',
-      serving: true,
-    };
+  async emissaries(): Promise<EmissaryPathInfo[]> {
+    return [
+      { path: 'text', label: 'Text Emissary', url: 'mock://text', kinds: ['document', 'location', 'book', 'link'],
+        status: { identity: { role: 'emissary', name: 'hearthold-emissary', did: textEmissaryDid }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: 'did:cid:demo-warden', serving: true } },
+      { path: 'image', label: 'Image Emissary', url: 'mock://image', kinds: ['image'],
+        status: { identity: { role: 'emissary', name: 'hearthold-image-emissary', did: imageEmissaryDid }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: 'did:cid:demo-warden', serving: true } },
+    ];
   },
   async authorizeEmissary(emissaryDid): Promise<{ subjectDid: string; credentialDid: string }> {
     const rec = { subjectDid: emissaryDid, credentialDid: `did:cid:demo-delegation-${Date.now()}` };

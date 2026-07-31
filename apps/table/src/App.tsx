@@ -27,7 +27,7 @@ import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
-import { liveSource, loadFaces, login, SessionRequiredError, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryStatus, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type TriageItem, type WitnessAttachment } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryPathInfo, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -88,8 +88,8 @@ export function App(): React.JSX.Element {
   const [sessionRequired, setSessionRequired] = useState(false);
   // Which screen is showing: the play surface, the Contribute (write) screen, or Setup (authorize Emissaries).
   const [view, setView] = useState<'table' | 'contribute' | 'setup'>('table');
-  // The co-located Emissary daemon's identity (:4312), for the Setup tab. null = none reachable.
-  const [emissary, setEmissary] = useState<EmissaryStatus | null>(null);
+  // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
+  const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -119,14 +119,14 @@ export function App(): React.JSX.Element {
       source.claimableMarks(MARK_CANDIDATES),
       source.inbound(),
       loadFaces(source.faces, snap.vault, SESSION_TIER),
-      source.emissaryStatus(), // best-effort (null when :4312 is down) — Setup reads it
+      source.emissaries(), // each path's identity (best-effort) — Setup lists them, Contribute gates per-path
     ]);
     setSnapshot(snap);
     setQueue(q);
     setMarks(mk);
     setInbound(inb);
     setFaces(faceMap);
-    setEmissary(emi);
+    setEmissaries(emi);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -413,6 +413,18 @@ export function App(): React.JSX.Element {
     [refresh],
   );
 
+  // Per-path Contribute gate: is the Emissary that witnesses THIS kind reachable AND authorized (its DID is in
+  // the Warden's delegation record)? `image` routes to the image Emissary, text kinds to the text one.
+  const emissaryReady = useCallback(
+    (kind: string): boolean => {
+      const path = emissaryPathForKind(kind);
+      const emi = emissaries.find((e) => e.path === path);
+      const authorized = new Set((snapshot?.delegations ?? []).map((d) => d.subjectDid));
+      return !!emi?.status && authorized.has(emi.status.identity.did);
+    },
+    [emissaries, snapshot],
+  );
+
   // A selected deck filters the spread to its matching cards; meters still count over the full vault.
   const activeDeck = decks.find((d) => d.name === selectedDeck) ?? null;
   const shown = snapshot ? (activeDeck ? snapshot.vault.filter((v) => deckMatches(activeDeck.spec, v)) : snapshot.vault) : [];
@@ -504,12 +516,12 @@ export function App(): React.JSX.Element {
           onContribute={contribute}
           onClassify={(k, t) => source.classify(k, t)}
           needsLogin={IS_LIVE && !member}
-          hasEmissary={(snapshot?.delegations.length ?? 0) > 0}
+          emissaryReady={emissaryReady}
         />
       )}
 
       {view === 'setup' && (
-        <SetupPanel emissary={emissary} delegations={snapshot?.delegations ?? []} onAuthorize={authorizeEmissary} needsLogin={IS_LIVE && !member} />
+        <SetupPanel emissaries={emissaries} delegations={snapshot?.delegations ?? []} onAuthorize={authorizeEmissary} needsLogin={IS_LIVE && !member} />
       )}
 
       {view === 'table' && (
