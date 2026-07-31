@@ -83,7 +83,7 @@ export interface WitnessAttachment {
 // Table** (a compromised Table can decline/display but never approve). LOCAL placeholders until Hearthold
 // publishes the spend fields on `PendingApproval` + the receipts feed.
 
-/** An escalated spend awaiting the parent's decision (a Signet `PendingApproval(kind:'spend-approval')`).
+/** An escalated spend awaiting the parent's decision (a Signet `PendingApproval(kind:'spend')`).
  *  Firmed fields (DECISION-spend-pin-handshake): agent · amount+unit · band · multifactor · summary. */
 export interface SpendApproval {
   id: string;
@@ -127,7 +127,7 @@ export interface SpendDecisionResponse {
   decision: 'approved' | 'declined';
 }
 
-// The spend fields Hearthold adds to `PendingApproval` for `kind:'spend-approval'` (mapped defensively until
+// The spend fields Hearthold adds to `PendingApproval` for `kind:'spend'` (mapped defensively until
 // published). Just the spend-specific bits the halt card renders.
 type PendingSpendFields = { kind?: string; agent?: string; amount?: number; unit?: string; band?: SpendApproval['band']; multifactor?: boolean; summary?: string };
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
@@ -194,7 +194,7 @@ export interface DataSource {
   /** Every Emissary path's live identity (each `/api/status`) — so Setup can list + separately authorize each
    *  (text, image). A path's `status` is null when its daemon isn't reachable. */
   emissaries(): Promise<EmissaryPathInfo[]>;
-  /** Escalated agent spends awaiting the parent (the halt) — read from the Signet snapshot, `kind:'spend-approval'`. */
+  /** Escalated agent spends awaiting the parent (the halt) — read from the Signet snapshot, `kind:'spend'`. */
   spendPending(): Promise<SpendApproval[]>;
   /** The parent's spend observation feed (settled + notify-mode autonomous spends). `GET /api/spend/receipts`. */
   spendReceipts(): Promise<SpendReceipt[]>;
@@ -447,11 +447,11 @@ export const liveSource: DataSource = {
   // A Sovereign act: `/api/delegate` co-signs at the member's Signet server-side (blocks until approved).
   authorizeEmissary: (emissaryDid) => post<DelegateResponse>('/api/delegate', { emissaryDid } satisfies DelegateRequest),
   // Family spend governance (DECISION-spend-pin-handshake, Option 1):
-  // Q1 — pending lives on the SIGNET snapshot as PendingApproval(kind:'spend-approval'); read + filter + map.
+  // Q1 — pending lives on the SIGNET snapshot as PendingApproval(kind:'spend'); read + filter + map.
   spendPending: async () => {
     const snap = await get<SignetSnapshot>('/api/snapshot', SIGNET_BASE);
     return snap.pending
-      .filter((p): p is PendingApproval & PendingSpendFields => (p as PendingSpendFields).kind === 'spend-approval')
+      .filter((p): p is PendingApproval & PendingSpendFields => (p as PendingSpendFields).kind === 'spend')
       .map((p) => ({
         id: p.id,
         agent: p.agent ?? p.requester,
