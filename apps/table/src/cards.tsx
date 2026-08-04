@@ -53,6 +53,40 @@ function ObsidianFace({ label }: { label: string }): React.JSX.Element {
   );
 }
 
+/** An image stored as a Keymaster asset — the face carries a *reference* (`{ assetDid, mediaType }`), not the
+ *  bytes, because the keyless browser can't resolve a Keymaster asset (decision #4: the Warden holds the wallet).
+ *  A real thumbnail needs the Warden to serve the bytes in the face (`mimeType: image/*` → the branch above);
+ *  until then we render a titled image tile so a card never dumps raw JSON. */
+interface ImageAssetRef {
+  assetDid: string;
+  mediaType: string;
+}
+function parseImageAssetRef(text: string): ImageAssetRef | null {
+  try {
+    const v = JSON.parse(text) as Partial<ImageAssetRef>;
+    if (v && typeof v.assetDid === 'string' && typeof v.mediaType === 'string' && v.mediaType.startsWith('image/')) {
+      return { assetDid: v.assetDid, mediaType: v.mediaType };
+    }
+  } catch {
+    // not JSON — a normal text face
+  }
+  return null;
+}
+
+function AssetImageTile({ assetRef }: { assetRef: ImageAssetRef }): React.JSX.Element {
+  const shortDid =
+    assetRef.assetDid.length > 20 ? `${assetRef.assetDid.slice(0, 14)}…${assetRef.assetDid.slice(-4)}` : assetRef.assetDid;
+  return (
+    <div className="face face-asset" title={`${assetRef.mediaType} · ${assetRef.assetDid}`}>
+      <span className="asset-glyph" aria-hidden="true">
+        ▤
+      </span>
+      <span className="asset-label">image</span>
+      <span className="asset-did">{shortDid}</span>
+    </div>
+  );
+}
+
 function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JSX.Element {
   // Faces arrive base64. Images render as a data URI; anything else decodes to text for display.
   if (face.mimeType.startsWith('image/')) {
@@ -71,6 +105,9 @@ function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JS
   } catch {
     text = '(unreadable face)';
   }
+  // An image-asset face is a reference, not renderable bytes — show an image tile, never the raw JSON.
+  const assetRef = parseImageAssetRef(text);
+  if (assetRef) return <AssetImageTile assetRef={assetRef} />;
   return (
     <div className="face">
       <div className="face-content">{text}</div>

@@ -44,7 +44,16 @@ const vault: VaultItem[] = [
   { id: 'art-loc-cafe', kind: 'location', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-07-07T12:40:00Z' },
   { id: 'art-loc-home', kind: 'location', sensitivity: 2, sensitivityName: 'MEDIUM', observedAt: '2026-07-01T08:05:00Z' },
   { id: 'art-web-private', kind: 'browsing', sensitivity: 4, sensitivityName: 'SEALED', observedAt: '2026-07-08T07:30:00Z' },
+  // An image lives as a Keymaster asset; its granted face carries a *reference* (asset DID + mediaType), not
+  // the bytes — the keyless browser can't resolve the asset (decision #4). The Table renders a titled image
+  // tile until the Warden serves bytes; see getCardFace below and `HEARTHOLD-ASK-image-face-bytes.md`.
+  { id: 'art-img-sunset', kind: 'image', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-02T17:30:00Z' },
 ];
+
+// The asset-reference a granted image face carries today (mimeType non-image; face bytes = this JSON).
+const IMAGE_ASSET_REF: Record<string, { assetDid: string; mediaType: string }> = {
+  'art-img-sunset': { assetDid: 'did:cid:bagaaieraosgvc3ivtzjdrytjonrnsm4mnrtw7jbtlr7kqbpzadohlazbdtga', mediaType: 'image/png' },
+};
 
 // Scrolls that have been presented once — a single-use txn refuses any replay (the burn).
 const spent = new Set<string>();
@@ -109,6 +118,10 @@ export const mockSource: DataSource = {
       if (!item) throw new Error(`unknown artefact ${artefactId}`); // ApiError analog → obsidian
       const common = { artefactId, sensitivity: item.sensitivity, sensitivityName: item.sensitivityName };
       if (item.sensitivity <= (tier ?? 1)) {
+        // An image face is the asset reference (mimeType non-image) — the Table renders a titled tile, never
+        // raw JSON, and a real thumbnail once the Warden serves image bytes (mimeType image/*).
+        const assetRef = IMAGE_ASSET_REF[artefactId];
+        if (assetRef) return { ...common, granted: true, face: b64utf8(JSON.stringify(assetRef)), mimeType: 'application/json' };
         const text = FACE_TEXT[artefactId] ?? `${item.kind} · ${item.observedAt.slice(0, 10)}`;
         return { ...common, granted: true, face: b64utf8(text), mimeType: 'text/plain' };
       }
