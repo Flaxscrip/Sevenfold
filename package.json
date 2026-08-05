@@ -2,7 +2,7 @@
   "name": "sevenfold",
   "version": "0.1.0",
   "private": true,
-  "description": "Sevenfold — a card-game interface over Hearthold: every vault artefact/VC renders as a Card whose frame is its real metadata.",
+  "description": "Sevenfold \u2014 a card-game interface over Hearthold: every vault artefact/VC renders as a Card whose frame is its real metadata.",
   "type": "module",
   "license": "MIT",
   "workspaces": [
@@ -19,7 +19,8 @@
     "e2e:deck": "npm run build && node --experimental-strip-types scripts/e2e-deck.ts",
     "e2e:table-state": "npm run build && node --experimental-strip-types scripts/e2e-table-state.ts",
     "e2e:lattice": "npm run build && node --experimental-strip-types scripts/e2e-lattice.ts",
-    "e2e": "npm run e2e:veracity && npm run e2e:deck && npm run e2e:lattice"
+    "e2e": "npm run e2e:veracity && npm run e2e:deck && npm run e2e:lattice",
+    "signet": "bash scripts/signet.sh"
   },
   "engines": {
     "node": ">=22"
