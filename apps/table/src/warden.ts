@@ -141,21 +141,24 @@ export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
  * Note: decks + table-state are NOT here — they're client-side Sevenfold state, not a Warden concern (decision #4).
  */
 
-/** An invocation intent the keyless browser POSTs to its Emissary's invoke-shim (`POST :4312/api/invoke`). The
- *  Emissary fills nonce/txn/presentation from its wallet + held scope VC and runs the DIDComm ceremony. LOCAL
- *  placeholder until Hearthold publishes it (`HEARTHOLD-ASK-emissary-invoke-shim.md`). `recipientDid` binds the
- *  audience caveat (forge FOR a peer, so THEY can read once passed). */
+// Contract SHIPPED by Hearthold (`feat/invocation@0be42ac`, our `HEARTHOLD-ASK-emissary-invoke-shim.md`): the routes
+// below match the PUBLISHED `@hearthold/control-types` shapes verbatim. Kept LOCAL only until the next hearthold-dep
+// sync, after which import them from `@hearthold/control-types` and delete these.
+
+/** Emissary daemon `POST :4312/api/invoke` — an invocation intent the keyless browser POSTs; the daemon fills
+ *  nonce/txn/presentation from its wallet + held scope capability and runs the DIDComm ceremony. There is
+ *  deliberately **no `recipientDid`**: a minted proof's audience is DESIGNATED by the capability grant, never chosen
+ *  at invoke time (a requester-chosen recipient reopens the confused-deputy hole). Forge-for-a-peer is a scoped
+ *  grant; peer sharing happens at PASS time (`/api/card/pass` with `readable`). */
 export interface InvokeRequest {
-  action: string;          // capability operation, must be in authority.operations (e.g. 'prove')
-  claim: string;           // the attestation claim to forge
-  kind: string;            // spec.kind — must satisfy caveats.kinds (e.g. 'location')
-  reveal?: number[];       // selective-disclosure field indices
-  target?: string;         // 'hearthold:vault:<scope>'; default from the capability's invocationTarget
-  recipientDid?: string;   // forge-for-a-peer → audience caveat
-  singleUse?: boolean;     // default true
+  claim: string;           // the fact to prove
+  kind: string;            // the witness kind — must satisfy the capability's caveats.kinds
+  action?: string;         // capability operation, default 'prove'
+  target?: string;         // invocation target, default 'hearthold:vault:<kind>'
+  reveal?: number[];       // selective-disclosure leaf indices
 }
-/** The Warden's `hearthold/evidence-response`, minus the DIDComm envelope. A `denied` is a first-class outcome
- *  (like an obsidian face), never an error — the reason string is rendered as a state, not a crash. */
+/** Mirrors `hearthold/evidence-response`, minus the DIDComm envelope. A `denied` is a first-class outcome (like an
+ *  obsidian face), never an error — the reason is rendered as a state. Consent blocks; then granted | denied. */
 export type InvokeResponse =
   | { status: 'granted'; credentialDid: string; schemaDid: string; graph?: unknown }
   | { status: 'denied'; reason: string };
@@ -166,9 +169,30 @@ export interface ForgedEvidence {
   kind: string;
   credentialDid: string;
   schemaDid: string;
-  recipientDid?: string;
   graph?: unknown;
   at: string;
+}
+
+/** Signet daemon `POST :4311/api/authorize-capability` — the Sovereign grants the Emissary a REVOCABLE scope
+ *  capability to PROVE facts. Signet-gated (proof-of-human, so the human sees the disclosure authority granted);
+ *  separate from `/api/delegate` (submit authority) by design. */
+export interface AuthorizeCapabilityRequest {
+  emissaryDid: string;
+  kinds?: string[];        // witness kinds the Emissary may prove (default: any)
+  ceiling?: string;        // max sensitivity — PUBLIC|LOW|MEDIUM|HIGH|SEALED (default LOW)
+  target?: string;         // invocation target (default 'hearthold:vault')
+  days?: number;           // days until the capability expires (default 90)
+}
+export type AuthorizeCapabilityResponse =
+  | { granted: true; credentialDid: string; schemaDid: string }
+  | { granted: false; declined: true };
+/** Emissary daemon `POST :4312/api/accept-capability` — the daemon accepts the granted scope VC into its wallet so it
+ *  can invoke. The `credentialDid` comes from the Signet's authorize-capability grant. */
+export interface AcceptCapabilityRequest {
+  credentialDid: string;
+}
+export interface AcceptCapabilityResponse {
+  accepted: boolean;
 }
 
 export interface FaceClient {
@@ -194,6 +218,12 @@ export interface DataSource {
    *  so the caller shows a "waiting for approval at your Signet" state. Returns `granted` (a minted evidence VC,
    *  txn already burned) or `denied` with a reason. Replaces the removed `/api/forge`+`/api/present`. */
   invoke(req: InvokeRequest): Promise<InvokeResponse>;
+  /** Grant the delegated Emissary a REVOCABLE invocation capability (Signet-gated → `POST :4311/api/authorize-capability`).
+   *  A Sovereign disclosure-authority act (proof-of-human), separate from submit-delegation. Returns the granted
+   *  capability's credential DID (hand it to the Emissary via `acceptCapability`) or a decline. */
+  authorizeCapability(req: AuthorizeCapabilityRequest): Promise<AuthorizeCapabilityResponse>;
+  /** Hand a granted capability to the Emissary so it can invoke (`POST :4312/api/accept-capability`). */
+  acceptCapability(credentialDid: string): Promise<AcceptCapabilityResponse>;
   /** Mark progress — the Warden re-counts each candidate; `claimable` when count ≥ threshold. */
   claimableMarks(candidates: MarkCandidate[]): Promise<MarkStatus[]>;
   /** Claim a Mark — the Warden re-counts (never trusts a client count) and issues to the Sovereign. */
@@ -437,6 +467,10 @@ export const liveSource: DataSource = {
   // BLOCKS while the Warden gets the owner's consent-discharge at the Signet (MEDIUM+/SEALED). A `denied` is an
   // ok:true envelope (a first-class outcome), so unwrap doesn't throw on it — only a transport failure throws.
   invoke: (req) => post<InvokeResponse>('/api/invoke', req satisfies InvokeRequest, EMISSARY_BASE),
+  // Grant is a Sovereign act: `/api/authorize-capability` is Signet-gated (proof-of-human), so it BLOCKS until the
+  // owner approves at their Signet. Accept hands the granted VC to the Emissary so it can invoke.
+  authorizeCapability: (req) => post<AuthorizeCapabilityResponse>('/api/authorize-capability', req satisfies AuthorizeCapabilityRequest, SIGNET_BASE),
+  acceptCapability: (credentialDid) => post<AcceptCapabilityResponse>('/api/accept-capability', { credentialDid } satisfies AcceptCapabilityRequest, EMISSARY_BASE),
   claimableMarks: async (candidates) => (await post<MarkClaimableResponse>('/api/marks/claimable', { candidates })).marks,
   claimMark: async (candidate) => {
     // Prefer the authenticated session member; fall back to VITE_SOVEREIGN_DID for pre-login single-

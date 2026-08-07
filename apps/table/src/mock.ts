@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, InvokeResponse, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { AcceptCapabilityResponse, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, InvokeResponse, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -168,6 +168,14 @@ export const mockSource: DataSource = {
         merkleRoot: 'sha256:9f2c…(demo)',
       },
     };
+  },
+  async authorizeCapability(req): Promise<AuthorizeCapabilityResponse> {
+    // Mock the Signet-gated grant: the owner approves at their Signet → a revocable scope capability VC. Live, this
+    // BLOCKS on the Signet PIN and could return `{ granted:false, declined:true }`.
+    return { granted: true, credentialDid: `did:cid:cap-${req.emissaryDid.slice(-6)}`, schemaDid: 'did:cid:schema-authorization' };
+  },
+  async acceptCapability(_credentialDid): Promise<AcceptCapabilityResponse> {
+    return { accepted: true };
   },
   async claimableMarks(candidates): Promise<MarkStatus[]> {
     // Re-count over the current vault (grows as triage confirms) — the Warden never trusts a client count.

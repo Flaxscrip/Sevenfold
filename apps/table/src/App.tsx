@@ -364,8 +364,9 @@ export function App(): React.JSX.Element {
   // Forge = a capability INVOCATION through the delegated Emissary (`:4312/api/invoke`) — the keyless browser can't
   // sign it. Blocks while the Warden gets the owner's consent-discharge at the Signet (MEDIUM+/SEALED), so the button
   // shows "Forging… approve on your Signet". Returns a minted evidence VC (txn burned) or a `denied` reason.
-  // `recipientDid` ⇒ forge FOR that peer (binds the audience caveat so they can read it once passed).
-  const forge = useCallback(async (recipientDid?: string) => {
+  // A self-forge: a proof's audience is fixed by the Emissary's capability grant, never chosen here. Peer sharing is
+  // a pass-time choice (readable) on the ScrollCard.
+  const forge = useCallback(async () => {
     if (!draft) return;
     const kind = draft.citations[0]?.kind ?? 'location';
     setForged(null);
@@ -373,19 +374,13 @@ export function App(): React.JSX.Element {
     setError(null);
     setForgeStatus({ phase: 'invoking' });
     try {
-      const res = await source.invoke({
-        action: 'prove',
-        claim: draft.answer,
-        kind,
-        ...(recipientDid ? { recipientDid } : {}),
-      });
+      const res = await source.invoke({ action: 'prove', claim: draft.answer, kind });
       if (res.status === 'granted') {
         const evidence: ForgedEvidence = {
           claim: draft.answer,
           kind,
           credentialDid: res.credentialDid,
           schemaDid: res.schemaDid,
-          ...(recipientDid ? { recipientDid } : {}),
           ...(res.graph !== undefined ? { graph: res.graph } : {}),
           at: new Date().toISOString(),
         };
@@ -439,6 +434,14 @@ export function App(): React.JSX.Element {
     },
     [refresh],
   );
+
+  // Grant a delegated Emissary a forge (invocation) capability: authorize-capability at the Signet (blocks on the
+  // owner's PIN) → hand the granted VC to the Emissary via accept-capability, so it can drive the Oracle's Forge.
+  const grantForgeCapability = useCallback(async (emissaryDid: string): Promise<void> => {
+    const res = await source.authorizeCapability({ emissaryDid });
+    if (!res.granted) throw new Error('the capability grant was declined at your Signet');
+    await source.acceptCapability(res.credentialDid);
+  }, []);
 
   // Decline an escalated agent spend — fail-closed, no PIN (Option 1: approve + PIN live at the Signet). Then
   // refresh so it moves from the halt into the receipts feed.
@@ -561,7 +564,7 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'setup' && (
-        <SetupPanel emissaries={emissaries} delegations={snapshot?.delegations ?? []} onAuthorize={authorizeEmissary} needsLogin={IS_LIVE && !member} />
+        <SetupPanel emissaries={emissaries} delegations={snapshot?.delegations ?? []} onAuthorize={authorizeEmissary} onGrantCapability={grantForgeCapability} needsLogin={IS_LIVE && !member} />
       )}
 
       {view === 'spend' && (
@@ -586,7 +589,7 @@ export function App(): React.JSX.Element {
             {draft && (
               <DivinationCard
                 draft={draft}
-                onForge={(recipientDid) => void forge(recipientDid)}
+                onForge={() => void forge()}
                 onDeepen={!IS_LIVE || member ? () => void divineDeeper() : undefined}
                 deepening={deepening}
                 forgeReady={!IS_LIVE || emissaries.some((e) => e.path === 'text' && !!e.status)}

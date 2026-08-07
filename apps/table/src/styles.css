@@ -276,6 +276,9 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .authz-badge.on { color: var(--accent); font-size: 12px; }
 .authorize-btn { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 16px; padding: 6px 14px; cursor: pointer; font-size: 12px; white-space: nowrap; }
 .authorize-btn:disabled { opacity: 0.5; cursor: default; }
+/* The forge (invocation) capability grant — a second, distinct Sovereign act beside submit-delegation. */
+.authz-badge.cap { color: var(--scope-shared); font-size: 12px; margin-left: 8px; }
+.authorize-btn.cap { border-color: var(--scope-shared); color: var(--scope-shared); margin-left: 8px; }
 .authorize-manual { display: flex; gap: 8px; flex-wrap: wrap; }
 .emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
 .authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }

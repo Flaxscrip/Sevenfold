@@ -37,9 +37,9 @@ export function DivinationCard({
   forgeStatus,
 }: {
   draft: RecallResultView;
-  /** Forge the draft into evidence via the Emissary invocation. Pass a `recipientDid` to forge FOR a peer
-   *  (binds the audience caveat so THEY can read it once passed); omit for a self-forge. */
-  onForge: (recipientDid?: string) => void;
+  /** Forge the draft into evidence via the Emissary invocation (a self-forge; peer sharing is a pass-time choice —
+   *  a proof's audience is fixed by the capability grant, never chosen at invoke time). */
+  onForge: () => void;
   /** Re-run the recall over MEDIUM+ content — a real step-up to the member's Signet (live+logged-in, or mock). */
   onDeepen?: () => void;
   deepening?: boolean;
@@ -48,9 +48,6 @@ export function DivinationCard({
   /** In-flight or denied state of a forge invocation. */
   forgeStatus?: ForgeStatus | null;
 }): React.JSX.Element {
-  // "Forge FOR a peer" — bind the evidence to their DID so THEY can read it once passed. Blank ⇒ forge for self.
-  const [forgeFor, setForgeFor] = useState('');
-  const forRecipient = forgeFor.trim() !== '';
   const invoking = forgeStatus?.phase === 'invoking';
   return (
     <div className="card v-draft draft">
@@ -82,21 +79,11 @@ export function DivinationCard({
               </button>
             )}
             {forgeReady ? (
-              <>
-                {/* Forge FOR a peer: bind the evidence to their DID so they can READ it when passed (else a pass
-                    hands over provenance only). The invocation runs through the Emissary; consent is at the Signet. */}
-                <input
-                  className="forge-recipient"
-                  placeholder="forge for a peer (optional) — did:cid:…"
-                  value={forgeFor}
-                  onChange={(e) => setForgeFor(e.target.value)}
-                  disabled={invoking}
-                  title="Bind the evidence to a peer so THEY can read it once passed. Blank = forge for yourself."
-                />
-                <button className="forge" disabled={invoking} onClick={() => onForge(forRecipient ? forgeFor.trim() : undefined)}>
-                  {invoking ? 'Forging… approve on your Signet' : forRecipient ? 'Forge for peer →' : 'Forge scroll →'}
-                </button>
-              </>
+              // The invocation runs through the delegated Emissary; consent (MEDIUM+/SEALED) is at the Signet. Peer
+              // sharing is a PASS-time choice (the ScrollCard), not a forge field — a proof's audience is set by the grant.
+              <button className="forge" disabled={invoking} onClick={() => onForge()}>
+                {invoking ? 'Forging… approve on your Signet' : 'Forge scroll →'}
+              </button>
             ) : (
               // No delegated Emissary can invoke yet — the keyless Table can't sign a capability invocation itself.
               <div className="forge-gate" title="Forging is a wallet-bound capability invocation; the Table drives it through a delegated Emissary.">
@@ -141,7 +128,6 @@ export function ScrollCard({
         <div className="scroll-terms">
           {/* The single-use burn moved: the invocation txn is spent at forge time. The minted VC itself expires shortly. */}
           <span>single-use · txn burned at forge</span>
-          {forged.recipientDid && <span>sealed for {shortDid(forged.recipientDid)}</span>}
         </div>
 
         {/* Pass to a peer Sovereign — "sent ≠ gone": the sender keeps the evidence. Passing shares; it does not hand away. */}

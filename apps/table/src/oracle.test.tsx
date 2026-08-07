@@ -59,10 +59,6 @@ describe('ScrollCard — forged evidence + pass affordance (sent ≠ gone)', () 
     expect(html).toContain('type="checkbox"');
   });
 
-  test('evidence forged FOR a peer shows the audience binding', () => {
-    const html = renderToStaticMarkup(<ScrollCard forged={forged({ recipientDid: 'did:cid:peer-bob' })} onPass={() => {}} pass={null} />);
-    expect(html).toContain('sealed for');
-  });
 });
 
 const draft = (over: Partial<RecallResultView> = {}): RecallResultView => ({
@@ -74,12 +70,10 @@ const draft = (over: Partial<RecallResultView> = {}): RecallResultView => ({
 });
 
 describe('DivinationCard — forge gate + invocation states', () => {
-  test('when an Emissary can invoke, offers a self-forge ("Forge scroll") + a forge-for-a-peer input', () => {
+  test('when an Emissary can invoke, offers a self-forge ("Forge scroll") — audience is set by the grant, not here', () => {
     const html = renderToStaticMarkup(<DivinationCard draft={draft()} onForge={() => {}} forgeReady />);
     expect(html).toContain('Forge scroll');
-    expect(html).toContain('forge-recipient');
-    expect(html).toContain('forge for a peer');
-    expect(html).not.toContain('Forge for peer'); // label flips only once a recipient is typed (client state)
+    expect(html).not.toContain('forge-recipient'); // no forge-for-a-peer input — a proof's audience is the capability's
   });
 
   test('with no delegated Emissary, forging is gated to a "delegate in Setup" onboarding (no Forge button)', () => {

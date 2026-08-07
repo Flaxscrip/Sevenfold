@@ -18,6 +18,7 @@ export function SetupPanel({
   emissaries,
   delegations,
   onAuthorize,
+  onGrantCapability,
   needsLogin = false,
 }: {
   /** Each Emissary path (text, image), with its live identity (or null if its daemon isn't reachable). */
@@ -26,12 +27,19 @@ export function SetupPanel({
   delegations: DelegationRecord[];
   /** Delegate submission authority to an Emissary DID — blocks on the Sovereign's Signet co-sign. */
   onAuthorize: (emissaryDid: string) => Promise<void>;
+  /** Grant a delegated Emissary a REVOCABLE invocation capability so it can forge (prove facts) — a SECOND Sovereign
+   *  act (Signet-gated), separate from submit-authority. Chains authorize-capability (Signet) → accept-capability
+   *  (Emissary). Omit to hide the forge-capability affordance. */
+  onGrantCapability?: (emissaryDid: string) => Promise<void>;
   /** Live + no session: authorizing is a Sovereign act, so gate it behind login. */
   needsLogin?: boolean;
 }): React.JSX.Element {
   const [manualDid, setManualDid] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Emissaries granted a forge capability this session. There's no Warden snapshot signal for granted capabilities
+  // yet, so this is session-local (resets on reload) — a build-ahead limitation, noted in HEARTHOLD-ASK follow-ups.
+  const [canForge, setCanForge] = useState<Set<string>>(new Set());
 
   const isAuthorized = (did: string): boolean => delegations.some((d) => d.subjectDid === did);
 
@@ -43,6 +51,20 @@ export function SetupPanel({
     try {
       await onAuthorize(d);
       setManualDid('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const grant = async (did: string): Promise<void> => {
+    if (!onGrantCapability || busy) return;
+    setBusy(did);
+    setError(null);
+    try {
+      await onGrantCapability(did);
+      setCanForge((g) => new Set(g).add(did));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -77,7 +99,19 @@ export function SetupPanel({
                     </span>
                     <span className="emissary-kinds">{e.kinds.join(' · ')}</span>
                     {isAuthorized(e.status.identity.did) ? (
-                      <span className="authz-badge on">✓ authorized</span>
+                      <>
+                        <span className="authz-badge on">✓ authorized</span>
+                        {/* A delegated Emissary may also be granted a forge (invocation) capability — a second, separate
+                            Sovereign act. Only meaningful for the text path (the Oracle forges from recall citations). */}
+                        {onGrantCapability &&
+                          (canForge.has(e.status.identity.did) ? (
+                            <span className="authz-badge cap">✓ can forge</span>
+                          ) : (
+                            <button className="authorize-btn cap" disabled={busy !== null} onClick={() => void grant(e.status!.identity.did)}>
+                              {busy === e.status.identity.did ? 'Approve on your Signet…' : 'Grant forge capability'}
+                            </button>
+                          ))}
+                      </>
                     ) : (
                       <button className="authorize-btn" disabled={busy !== null} onClick={() => void authorize(e.status!.identity.did)}>
                         {busy === e.status.identity.did ? 'Approve on your Signet…' : 'Authorize'}
