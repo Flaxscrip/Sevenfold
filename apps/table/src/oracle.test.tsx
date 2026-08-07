@@ -1,59 +1,67 @@
 /**
- * ScrollCard send affordance — "sent ≠ gone". Passing a scroll to a peer shares it (encrypt-for-sender);
- * the sender keeps it, so Present stays available after a delivery. The pass surface never implies the
- * scroll left the sender's hands.
+ * Oracle after the invocation upgrade (2026-08-07). Forge is now a wallet-bound capability INVOCATION the keyless
+ * Table drives through a delegated Emissary; there is no separate "present" step (the single-use txn burns at forge
+ * time). This locks: the ScrollCard renders forged evidence + the "sent ≠ gone" pass affordance; and the
+ * DivinationCard gates forging on a delegated Emissary and surfaces the invoking / denied consent states.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 
 import { DivinationCard, ScrollCard } from './oracle';
-import type { ProofRecord, RecallResultView } from './warden';
+import type { ForgedEvidence, RecallResultView } from './warden';
 
-const scroll = (over: Partial<ProofRecord> = {}): ProofRecord => ({
-  id: 'p1',
+const forged = (over: Partial<ForgedEvidence> = {}): ForgedEvidence => ({
   claim: 'a claim',
   kind: 'location',
-  status: 'granted',
-  credentialDid: 'did:cid:scroll-1',
-  trustClass: 'witnessed',
-  at: '2026-07-25T00:00:00Z',
+  credentialDid: 'did:cid:evidence-1',
+  schemaDid: 'did:cid:schema-attestation',
+  at: '2026-08-07T00:00:00Z',
   ...over,
 });
 
-const base = { onPresent: () => {}, presented: null, burned: false, onPass: () => {} };
+describe('ScrollCard — forged evidence + pass affordance (sent ≠ gone)', () => {
+  test('renders minted evidence with a single-use-burned-at-forge term (no separate present)', () => {
+    const html = renderToStaticMarkup(<ScrollCard forged={forged()} onPass={() => {}} pass={null} />);
+    expect(html).toContain('minted');
+    expect(html).toContain('txn burned at forge');
+    expect(html).not.toContain('Present to verifier'); // present is gone — burn folds into the invocation
+  });
 
-describe('ScrollCard — pass affordance (sent ≠ gone)', () => {
-  test('offers a peer-DID input + Pass button for a granted scroll', () => {
-    const html = renderToStaticMarkup(<ScrollCard scroll={scroll()} {...base} pass={null} />);
+  test('offers a peer-DID input + Pass button for forged evidence', () => {
+    const html = renderToStaticMarkup(<ScrollCard forged={forged()} onPass={() => {}} pass={null} />);
     expect(html).toContain('peer Sovereign DID');
     expect(html).toContain('Pass to peer');
   });
 
-  test('a delivered pass reads "delivered", never "gone", and keeps the scroll present-able', () => {
+  test('a delivered pass reads "delivered", never "gone", and the evidence stays passable (sender keeps it)', () => {
     const html = renderToStaticMarkup(
-      <ScrollCard scroll={scroll()} {...base} pass={{ phase: 'done', ack: { credentialDid: 'did:cid:scroll-1', accepted: true } }} />,
+      <ScrollCard forged={forged()} onPass={() => {}} pass={{ phase: 'done', ack: { credentialDid: 'did:cid:evidence-1', accepted: true } }} />,
     );
     expect(html).toContain('delivered');
     expect(html).not.toContain('gone');
-    expect(html).toContain('Present to verifier'); // the sender still holds it
+    expect(html).toContain('peer Sovereign DID'); // the pass surface remains — sent ≠ gone
   });
 
   test('a refused pass surfaces the reason', () => {
     const html = renderToStaticMarkup(
-      <ScrollCard scroll={scroll()} {...base} pass={{ phase: 'done', ack: { credentialDid: 'did:cid:scroll-1', accepted: false, reason: 'schema unknown' } }} />,
+      <ScrollCard forged={forged()} onPass={() => {}} pass={{ phase: 'done', ack: { credentialDid: 'did:cid:evidence-1', accepted: false, reason: 'schema unknown' } }} />,
     );
     expect(html).toContain('not delivered');
     expect(html).toContain('schema unknown');
   });
 
-  // Readable handover (Hearthold `2b717d5`): the pass offers provenance (default) vs readable, so the
-  // human deliberately chooses to disclose claims. Provenance is the safe default the co-sign never widens.
+  // Readable handover: the pass offers provenance (default) vs readable, so the human deliberately chooses to disclose.
   test('offers a provenance/readable toggle, defaulting to provenance', () => {
-    const html = renderToStaticMarkup(<ScrollCard scroll={scroll()} {...base} pass={null} />);
+    const html = renderToStaticMarkup(<ScrollCard forged={forged()} onPass={() => {}} pass={null} />);
     expect(html).toContain('readable-toggle');
-    expect(html).toContain('provenance only'); // the default label, not "claims disclosed"
-    expect(html).not.toContain('readable-toggle on'); // unchecked by default
+    expect(html).toContain('provenance only');
+    expect(html).not.toContain('readable-toggle on');
     expect(html).toContain('type="checkbox"');
+  });
+
+  test('evidence forged FOR a peer shows the audience binding', () => {
+    const html = renderToStaticMarkup(<ScrollCard forged={forged({ recipientDid: 'did:cid:peer-bob' })} onPass={() => {}} pass={null} />);
+    expect(html).toContain('sealed for');
   });
 });
 
@@ -65,12 +73,33 @@ const draft = (over: Partial<RecallResultView> = {}): RecallResultView => ({
   ...over,
 });
 
-describe('DivinationCard — forge, and forge FOR a peer', () => {
-  test('defaults to a self-forge ("Forge scroll"), with an optional forge-for-a-peer input', () => {
-    const html = renderToStaticMarkup(<DivinationCard draft={draft()} onForge={() => {}} />);
-    expect(html).toContain('Forge scroll'); // self-forge label when no recipient entered
-    expect(html).toContain('forge-recipient'); // the optional "forge for a peer" DID input
+describe('DivinationCard — forge gate + invocation states', () => {
+  test('when an Emissary can invoke, offers a self-forge ("Forge scroll") + a forge-for-a-peer input', () => {
+    const html = renderToStaticMarkup(<DivinationCard draft={draft()} onForge={() => {}} forgeReady />);
+    expect(html).toContain('Forge scroll');
+    expect(html).toContain('forge-recipient');
     expect(html).toContain('forge for a peer');
-    expect(html).not.toContain('Forge for peer'); // becomes the label only once a recipient is typed (client state)
+    expect(html).not.toContain('Forge for peer'); // label flips only once a recipient is typed (client state)
+  });
+
+  test('with no delegated Emissary, forging is gated to a "delegate in Setup" onboarding (no Forge button)', () => {
+    const html = renderToStaticMarkup(<DivinationCard draft={draft()} onForge={() => {}} forgeReady={false} />);
+    expect(html).toContain('forge-gate');
+    expect(html).toContain('Delegate an Emissary');
+    expect(html).not.toContain('class="forge"'); // the keyless Table can't sign an invocation itself
+  });
+
+  test('while invoking, the button shows "approve on your Signet" and is disabled', () => {
+    const html = renderToStaticMarkup(<DivinationCard draft={draft()} onForge={() => {}} forgeReady forgeStatus={{ phase: 'invoking' }} />);
+    expect(html).toContain('Forging… approve on your Signet');
+    expect(html).toMatch(/class="forge"[^>]*disabled/);
+  });
+
+  test('a denied invocation surfaces the Warden reason (consent declined / no discharge / ceiling)', () => {
+    const html = renderToStaticMarkup(
+      <DivinationCard draft={draft()} onForge={() => {}} forgeReady forgeStatus={{ phase: 'denied', reason: 'consent declined at the Signet' }} />,
+    );
+    expect(html).toContain('forge-denied');
+    expect(html).toContain('consent declined at the Signet');
   });
 });

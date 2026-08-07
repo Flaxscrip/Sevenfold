@@ -22,11 +22,6 @@ import type {
   MarkClaimResult,
   MarkClaimableResponse,
   MarkStatus,
-  PresentRequest,
-  PresentResponse,
-  ProofRecord,
-  ProveRequest,
-  ProveResponse,
   RecallRequest,
   RecallResponse,
   RecallResultView,
@@ -61,7 +56,7 @@ import type {
 // Value import — the session header is a runtime const, not a type.
 import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
-export type { CardFace, TriageItem, ProofRecord, PresentResponse, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse, DelegationRecord, ReceiptRecord, EmissaryStatus } from '@hearthold/control-types';
+export type { CardFace, TriageItem, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse, DelegationRecord, ReceiptRecord, EmissaryStatus } from '@hearthold/control-types';
 
 /** An image (or other binary) attached to a contribution — LOCAL placeholder until Hearthold publishes the
  *  `image` witness kind + payload shape (`SEVENFOLD-ASK-table-image-contribute.md` / their
@@ -133,18 +128,48 @@ type PendingSpendFields = { kind?: string; agent?: string; amount?: number; unit
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
 /**
- * The Oracle — Divination → Forge → Burn — is LIVE (Hearthold commit 142ec65):
- *   POST /api/recall  → RecallResponse            (divination; already wired)
- *   POST /api/forge   ← ProveRequest → ProveResponse  (Signet-stepped mint; emits `scroll-forged`)
- *   POST /api/present ← PresentRequest → PresentResponse (single-use burn; emits `scroll-burned`)
- * The forge input is a `ProveRequest` subset the Table derives from a divination's citations.
+ * The Oracle — Divination → Forge → Burn — reconciled to Hearthold's INVOCATION upgrade (`feat/invocation`,
+ * 2026-08-07). `POST /api/forge` + `POST /api/present` are REMOVED; forging is now a wallet-bound
+ * `hearthold/invocation` DIDComm ceremony a keyless browser cannot drive directly. Split:
+ *   POST /api/recall            → RecallResponse   (divination; browser/HTTP; UNCHANGED)
+ *   POST :4312/api/invoke       ← InvokeRequest → InvokeResponse  (the Emissary invoke-SHIM: the daemon holds the
+ *                                 wallet + a Sovereign-issued scope VC and runs challenge→present→invoke→evidence;
+ *                                 the single-use burn now folds into the invocation txn, no separate present)
+ *   POST /api/card/pass         (pass the forged evidence VC to a peer; UNCHANGED)
+ * The shim is a Hearthold ask (`HEARTHOLD-ASK-emissary-invoke-shim.md`); wired build-ahead, mock-backed.
  *
- * Note: decks + table-state are NOT here — they're client-side Sevenfold state (see `local.ts`), not
- * a Warden concern (decision #4 revision). The DataSource is the *Warden* control plane only.
+ * Note: decks + table-state are NOT here — they're client-side Sevenfold state, not a Warden concern (decision #4).
  */
-// `recipientDid` (Hearthold `2b717d5`) is the "forge FOR a peer" gesture: bind the scroll to that DID so
-// THEY can read it once passed — the forging member still co-signs at their own Signet. Omit ⇒ forge for self.
-export type ForgeInput = Pick<ProveRequest, 'claim' | 'kind' | 'from' | 'to' | 'recipientDid'>;
+
+/** An invocation intent the keyless browser POSTs to its Emissary's invoke-shim (`POST :4312/api/invoke`). The
+ *  Emissary fills nonce/txn/presentation from its wallet + held scope VC and runs the DIDComm ceremony. LOCAL
+ *  placeholder until Hearthold publishes it (`HEARTHOLD-ASK-emissary-invoke-shim.md`). `recipientDid` binds the
+ *  audience caveat (forge FOR a peer, so THEY can read once passed). */
+export interface InvokeRequest {
+  action: string;          // capability operation, must be in authority.operations (e.g. 'prove')
+  claim: string;           // the attestation claim to forge
+  kind: string;            // spec.kind — must satisfy caveats.kinds (e.g. 'location')
+  reveal?: number[];       // selective-disclosure field indices
+  target?: string;         // 'hearthold:vault:<scope>'; default from the capability's invocationTarget
+  recipientDid?: string;   // forge-for-a-peer → audience caveat
+  singleUse?: boolean;     // default true
+}
+/** The Warden's `hearthold/evidence-response`, minus the DIDComm envelope. A `denied` is a first-class outcome
+ *  (like an obsidian face), never an error — the reason string is rendered as a state, not a crash. */
+export type InvokeResponse =
+  | { status: 'granted'; credentialDid: string; schemaDid: string; graph?: unknown }
+  | { status: 'denied'; reason: string };
+/** The Table's render view of a successful forge — the request's claim/kind + the granted evidence VC. `credentialDid`
+ *  is what Pass-to-peer hands over. */
+export interface ForgedEvidence {
+  claim: string;
+  kind: string;
+  credentialDid: string;
+  schemaDid: string;
+  recipientDid?: string;
+  graph?: unknown;
+  at: string;
+}
 
 export interface FaceClient {
   /** `tier` = the AuthzTier the session has satisfied (1=STANDING … 4=MULTIFACTOR); default STANDING. */
@@ -163,10 +188,12 @@ export interface DataSource {
    *  (blocks), and the answer is ceilinged server-side to what the achieved tier clears (Hearthold
    *  `317cd64`). Omit for a free, no-step-up ≤LOW answer. */
   divine(query: string, maxSensitivity?: number): Promise<RecallResultView>;
-  /** Forge a divination into a single-use Attestation scroll (Signet-stepped for MEDIUM+). */
-  forge(input: ForgeInput): Promise<ProofRecord>;
-  /** Present a scroll to a verifier — verifies once, then the single-use txn refuses (the burn). */
-  present(scroll: ProofRecord): Promise<PresentResponse>;
+  /** Forge — run a capability INVOCATION through the delegated Emissary's invoke-shim (`POST :4312/api/invoke`).
+   *  The keyless browser never signs: the Emissary holds the Sovereign-issued scope VC + wallet and runs the
+   *  DIDComm ceremony. BLOCKS while the Warden gets the owner's consent-discharge at the Signet (MEDIUM+/SEALED),
+   *  so the caller shows a "waiting for approval at your Signet" state. Returns `granted` (a minted evidence VC,
+   *  txn already burned) or `denied` with a reason. Replaces the removed `/api/forge`+`/api/present`. */
+  invoke(req: InvokeRequest): Promise<InvokeResponse>;
   /** Mark progress — the Warden re-counts each candidate; `claimable` when count ≥ threshold. */
   claimableMarks(candidates: MarkCandidate[]): Promise<MarkStatus[]>;
   /** Claim a Mark — the Warden re-counts (never trusts a client count) and issues to the Sovereign. */
@@ -405,11 +432,11 @@ export const liveSource: DataSource = {
     const body: RecallRequest = maxSensitivity === undefined ? { query } : { query, maxSensitivity };
     return (await post<RecallResponse>('/api/recall', body)).result;
   },
-  forge: async (input) => (await post<ProveResponse>('/api/forge', input satisfies ForgeInput)).proof,
-  present: async (scroll) => {
-    if (!scroll.credentialDid) throw new Error('this scroll has no credential to present (it was not granted)');
-    return post<PresentResponse>('/api/present', { credentialDid: scroll.credentialDid } satisfies PresentRequest);
-  },
+  // Forge = a capability invocation through the Emissary's invoke-shim (`:4312/api/invoke`), NOT the Warden —
+  // the daemon holds the wallet + scope VC and runs the DIDComm ceremony; the browser stays keyless. The call
+  // BLOCKS while the Warden gets the owner's consent-discharge at the Signet (MEDIUM+/SEALED). A `denied` is an
+  // ok:true envelope (a first-class outcome), so unwrap doesn't throw on it — only a transport failure throws.
+  invoke: (req) => post<InvokeResponse>('/api/invoke', req satisfies InvokeRequest, EMISSARY_BASE),
   claimableMarks: async (candidates) => (await post<MarkClaimableResponse>('/api/marks/claimable', { candidates })).marks,
   claimMark: async (candidate) => {
     // Prefer the authenticated session member; fall back to VITE_SOVEREIGN_DID for pre-login single-

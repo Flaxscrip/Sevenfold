@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, MarkClaimResult, MarkStatus, PresentResponse, ProofRecord, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, InvokeResponse, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -54,9 +54,6 @@ const vault: VaultItem[] = [
 const IMAGE_ASSET_REF: Record<string, { assetDid: string; mediaType: string }> = {
   'art-img-sunset': { assetDid: 'did:cid:bagaaieraosgvc3ivtzjdrytjonrnsm4mnrtw7jbtlr7kqbpzadohlazbdtga', mediaType: 'image/png' },
 };
-
-// Scrolls that have been presented once — a single-use txn refuses any replay (the burn).
-const spent = new Set<string>();
 
 // Cards passed from other Sovereigns' nodes — pending-inbound, born obsidian until accept. One verified
 // (acceptable) and one with unverified provenance (Accept disabled), so the receive surface shows both
@@ -155,36 +152,22 @@ export const mockSource: DataSource = {
       descriptionSource: 'machine-derived',
     };
   },
-  async forge(input): Promise<ProofRecord> {
+  async invoke(req): Promise<InvokeResponse> {
+    // Mock the Emissary invoke-shim: the ceremony grants a minted evidence VC (the single-use txn is burned
+    // server-side at forge time). A real MEDIUM+/SEALED disclosure would block on the owner's Signet and could
+    // return `{ status:'denied', reason:'consent declined at the Signet' }` — the Oracle renders that as a state.
     const now = new Date();
-    const until = new Date(now.getTime() + 10 * 60_000);
     return {
-      id: `proof-${now.getTime()}`,
-      claim: input.claim,
-      kind: input.kind,
       status: 'granted',
-      credentialDid: `did:cid:scroll-${now.getTime()}`,
-      evidence: [
-        {
-          kind: input.kind,
-          observedFrom: input.from ?? '',
-          observedTo: input.to ?? '',
-          count: vault.filter((v) => v.kind === input.kind).length,
-          witnessedBy: ['did:cid:phone-familiar'],
-          merkleRoot: 'sha256:9f2c…(demo)',
-        },
-      ],
-      validUntil: until.toISOString(),
-      approved: false,
-      trustClass: 'witnessed',
-      at: now.toISOString(),
+      credentialDid: `did:cid:evidence-${now.getTime()}`,
+      schemaDid: 'did:cid:schema-attestation',
+      graph: {
+        kind: req.kind,
+        count: vault.filter((v) => v.kind === req.kind).length,
+        witnessedBy: ['did:cid:phone-familiar'],
+        merkleRoot: 'sha256:9f2c…(demo)',
+      },
     };
-  },
-  async present(scroll): Promise<PresentResponse> {
-    const id = scroll.credentialDid ?? scroll.id;
-    if (spent.has(id)) return { verified: false, reason: 'already spent — single-use scroll, burned on play' };
-    spent.add(id);
-    return { verified: true };
   },
   async claimableMarks(candidates): Promise<MarkStatus[]> {
     // Re-count over the current vault (grows as triage confirms) — the Warden never trusts a client count.

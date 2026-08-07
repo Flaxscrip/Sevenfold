@@ -336,6 +336,12 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .deepen:disabled { opacity: 0.6; cursor: default; }
 /* Optional "forge FOR a peer" DID — bind the scroll to them so they can read it when passed. */
 .forge-recipient { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 12px; padding: 4px 10px; font-size: 10px; }
+.forge:disabled, .forge-recipient:disabled { opacity: 0.6; cursor: default; }
+/* No delegated Emissary can invoke yet — the keyless Table can't sign an invocation, so forging is gated to onboarding. */
+.forge-gate { font-size: 10px; color: var(--ink-dim); line-height: 1.5; padding: 4px 0; }
+.forge-gate b { color: var(--ink); }
+/* A denied invocation (consent declined at the Signet / no discharge channel / ceiling) — a state, not an error banner. */
+.forge-denied { margin-top: 6px; font-size: 10px; color: #d9534f; }
 
 /* Attestation scroll — single-use, expiring; burns on play. */
 .card.scroll { border: 2px solid var(--ver-uncommon); width: 300px; }
@@ -343,6 +349,7 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .trust { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; padding: 1px 7px; border-radius: 9px; }
 .trust.witnessed { background: var(--ver-rare); color: #111; }
 .trust.composite { background: var(--ver-uncommon); color: #111; }
+.trust.minted { background: var(--accent); color: #111; }
 .scroll-claim { font-size: 12px; line-height: 1.45; margin: 4px 0 8px; }
 .scroll-evidence { font-size: 10px; color: var(--ink-dim); }
 .scroll-evidence .root { font-family: monospace; font-size: 9px; opacity: 0.7; margin-top: 2px; }

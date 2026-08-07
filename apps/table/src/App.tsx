@@ -22,13 +22,13 @@ import { Card } from './cards';
 import { DecksPanel } from './decks';
 import { LatticePanel } from './lattice';
 import { MarksPanel } from './marks';
-import { DivinationCard, ScrollCard, type PassStatus } from './oracle';
+import { DivinationCard, ScrollCard, type ForgeStatus, type PassStatus } from './oracle';
 import { TriageCard } from './triage';
 import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
 import { SpendPanel } from './spend';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryPathInfo, type MarkCandidate, type MarkClaimResult, type MarkStatus, type PresentResponse, type ProofRecord, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -75,10 +75,10 @@ export function App(): React.JSX.Element {
   const [draft, setDraft] = useState<RecallResultView | null>(null);
   // A "Divine deeper" step-up (recall over MEDIUM+) is in flight — the member is approving on their Signet.
   const [deepening, setDeepening] = useState(false);
-  const [scroll, setScroll] = useState<ProofRecord | null>(null);
-  const [presented, setPresented] = useState<PresentResponse | null>(null);
-  const [burned, setBurned] = useState(false);
-  // Send-side state for passing the forged scroll to a peer Sovereign.
+  // The forged evidence (a granted invocation's minted VC), and the invocation's in-flight/denied state.
+  const [forged, setForged] = useState<ForgedEvidence | null>(null);
+  const [forgeStatus, setForgeStatus] = useState<ForgeStatus | null>(null);
+  // Send-side state for passing the forged evidence to a peer Sovereign.
   const [pass, setPass] = useState<PassStatus | null>(null);
   const [theme, setTheme] = useState<Theme>(() => loadTheme() ?? 'hearth');
   const [error, setError] = useState<string | null>(null);
@@ -336,9 +336,8 @@ export function App(): React.JSX.Element {
     try {
       const result = await source.divine(q);
       setDraft(result);
-      setScroll(null); // a fresh divination clears any prior scroll
-      setPresented(null);
-      setBurned(false);
+      setForged(null); // a fresh divination clears any prior forge
+      setForgeStatus(null);
       setPass(null);
       bus.emit('query:divine', { query: q });
     } catch (e) {
@@ -362,57 +361,61 @@ export function App(): React.JSX.Element {
     }
   }, [draft]);
 
-  // `recipientDid` set ⇒ forge FOR that peer (born readable-by-them, Hearthold `2b717d5`); omit ⇒ self-scroll.
+  // Forge = a capability INVOCATION through the delegated Emissary (`:4312/api/invoke`) — the keyless browser can't
+  // sign it. Blocks while the Warden gets the owner's consent-discharge at the Signet (MEDIUM+/SEALED), so the button
+  // shows "Forging… approve on your Signet". Returns a minted evidence VC (txn burned) or a `denied` reason.
+  // `recipientDid` ⇒ forge FOR that peer (binds the audience caveat so they can read it once passed).
   const forge = useCallback(async (recipientDid?: string) => {
     if (!draft) return;
+    const kind = draft.citations[0]?.kind ?? 'location';
+    setForged(null);
+    setPass(null);
+    setError(null);
+    setForgeStatus({ phase: 'invoking' });
     try {
-      const times = draft.citations.map((c) => c.observedAt).sort();
-      const forged = await source.forge({
+      const res = await source.invoke({
+        action: 'prove',
         claim: draft.answer,
-        kind: draft.citations[0]?.kind ?? 'location',
-        from: times[0],
-        to: times[times.length - 1],
+        kind,
         ...(recipientDid ? { recipientDid } : {}),
       });
-      setScroll(forged);
-      setPresented(null);
-      setBurned(false);
-      setPass(null);
-      bus.emit('scroll:forge', { attestationId: forged.credentialDid ?? forged.id });
+      if (res.status === 'granted') {
+        const evidence: ForgedEvidence = {
+          claim: draft.answer,
+          kind,
+          credentialDid: res.credentialDid,
+          schemaDid: res.schemaDid,
+          ...(recipientDid ? { recipientDid } : {}),
+          ...(res.graph !== undefined ? { graph: res.graph } : {}),
+          at: new Date().toISOString(),
+        };
+        setForged(evidence);
+        setForgeStatus(null);
+        bus.emit('scroll:forge', { attestationId: res.credentialDid });
+      } else {
+        // A `denied` is a first-class outcome (consent declined / no discharge channel / ceiling) — not an error banner.
+        setForgeStatus({ phase: 'denied', reason: res.reason });
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setForgeStatus({ phase: 'denied', reason: e instanceof Error ? e.message : String(e) });
     }
   }, [draft, bus]);
 
-  const present = useCallback(async () => {
-    if (!scroll) return;
-    try {
-      const result = await source.present(scroll);
-      setPresented(result);
-      if (result.verified) {
-        setBurned(true);
-        bus.emit('scroll:burn', { attestationId: scroll.credentialDid ?? scroll.id });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [scroll, bus]);
-
-  // Pass the forged scroll to a peer Sovereign — the Warden delivers over DIDComm; the co-sign fires
-  // server-side at the member's Signet during the call. "Sent ≠ gone": the scroll stays present-able.
-  const passScroll = useCallback(
+  // Pass the forged evidence to a peer Sovereign — the Warden delivers over DIDComm; the co-sign fires server-side
+  // at the member's Signet during the call. "Sent ≠ gone": the sender keeps the evidence.
+  const passEvidence = useCallback(
     async (toDid: string, readable: boolean) => {
-      if (!scroll?.credentialDid || !toDid) return;
+      if (!forged?.credentialDid || !toDid) return;
       setPass({ phase: 'passing' });
       try {
         // `readable` seals the claims to the peer (a bigger disclosure the co-sign names); default is provenance.
-        const { ack } = await source.passCard({ toDid, credentialDid: scroll.credentialDid, ...(readable ? { readable: true } : {}) });
+        const { ack } = await source.passCard({ toDid, credentialDid: forged.credentialDid, ...(readable ? { readable: true } : {}) });
         setPass({ phase: 'done', ack });
       } catch (e) {
         setPass({ phase: 'error', message: e instanceof Error ? e.message : String(e) });
       }
     },
-    [scroll],
+    [forged],
   );
 
   // Contribute a member-authored observation → the Warden classifies + stores it born-obsidian → it lands
@@ -578,7 +581,7 @@ export function App(): React.JSX.Element {
           <input placeholder="Ask your vault…  (e.g. where did I have lunch yesterday?)" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="submit">Divine</button>
         </form>
-        {(draft || scroll) && (
+        {(draft || forged) && (
           <div className="oracle-cards">
             {draft && (
               <DivinationCard
@@ -586,15 +589,14 @@ export function App(): React.JSX.Element {
                 onForge={(recipientDid) => void forge(recipientDid)}
                 onDeepen={!IS_LIVE || member ? () => void divineDeeper() : undefined}
                 deepening={deepening}
+                forgeReady={!IS_LIVE || emissaries.some((e) => e.path === 'text' && !!e.status)}
+                forgeStatus={forgeStatus}
               />
             )}
-            {scroll && (
+            {forged && (
               <ScrollCard
-                scroll={scroll}
-                onPresent={() => void present()}
-                presented={presented}
-                burned={burned}
-                onPass={(toDid, readable) => void passScroll(toDid, readable)}
+                forged={forged}
+                onPass={(toDid, readable) => void passEvidence(toDid, readable)}
                 pass={pass}
               />
             )}
