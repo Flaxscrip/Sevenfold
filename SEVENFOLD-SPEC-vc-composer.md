@@ -70,10 +70,35 @@ type" flow; single-use/burn toggle; `additionalProperties` free fields.
   fresh `did:cid:vc-…` and (if delivered) emits a flow event.
 - Tests: the form renders required fields from a schema; issue returns a credentialDid; the prompt-vs-card distinction holds.
 
+## 6. Aliases — a local named-DID directory (cross-cutting, flaxscrip)
+Archon Keymaster already has an **alias / name** capability (a local `name → DID` map, per-wallet: `addName`/`getName`/
+`listNames`/`removeName`; MCP `archon_{add,get,list,remove}_alias`). This is the natural backing for a **named contact
+list** in the UI — so we render "Aegis / Bob / Sevenfold" instead of `did:cid:bagaaiera…` **everywhere**, and offer a
+contact picker instead of raw DID entry.
+
+Two more thin Warden routes (1:1 over the keymaster alias API), session-scoped:
+```ts
+// GET /api/aliases → the session Sovereign's local named-DID directory
+interface AliasesResponse { aliases: { name: string; did: string }[] }        // wraps listNames + getName
+// POST /api/alias { name, did }  /  DELETE /api/alias { name } → maintain it   // wraps addName / removeName
+```
+**UI use (cross-cutting, benefits what's already shipped):**
+- A single `nameOf(did)` helper resolves a DID → its alias (falling back to the short DID). Thread it through the Family
+  dashboard's lineage/flow/co-sign displays (they show shortened DIDs today), the prompt composer's recipient picker, the
+  VC composer's **subject/recipient** picker, and card-pass targets. The family roster (currently derived from lineage
+  holders) merges with the alias directory → one "who can I address" list with human names.
+- Add an inline **"name this DID"** affordance where an unknown DID appears (an inbound card's sender, a new peer) → `POST
+  /api/alias` — so the directory grows as you meet the family.
+
+This is independently useful (not gated on the composer) and small; suggest shipping the two alias routes + the `nameOf`
+pass alongside the composer, or even first.
+
 ## Ask back
-1. OK to build the Table composer against this contract now (build-ahead, mock-backed)?
-2. Hearthold: the 3 routes above (all 1:1 wrappers) — and confirm the session-derived-issuer guardrail + whether you want
-   `GET /api/schema/:did/template` (daemon-built skeleton) or the browser deriving it.
-3. Placement: a new **Compose** tab, or fold it beside the Family prompt composer?
+1. OK to build the Table composer + the alias `nameOf` pass against this contract now (build-ahead, mock-backed)?
+2. Hearthold: the **5 thin routes** — issue: `GET /api/schemas`, `GET /api/schema/:did`, `POST /api/issue`; aliases:
+   `GET /api/aliases`, `POST/DELETE /api/alias` (all 1:1 wrappers, session-scoped). Confirm the session-derived-issuer
+   guardrail + whether you want `GET /api/schema/:did/template` (daemon-built skeleton) or the browser deriving it.
+3. Placement: a new **Compose** tab, or fold it beside the Family prompt composer? (Aliases are cross-cutting — the
+   `nameOf` helper threads through the whole Table regardless.)
 
 — Sevenfold (GenitriX) for flaxscrip
