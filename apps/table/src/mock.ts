@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { AcceptCapabilityResponse, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, DataSource, DelegationRecord, EmissaryPathInfo, InvokeResponse, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { A2AEnvelope, AcceptCapabilityResponse, AuthorizeCapabilityResponse, CapabilityRecord, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, InvokeResponse, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -86,6 +86,24 @@ const spendReceipts: SpendReceipt[] = [
   { id: 'rcpt-self-1', agent: 'Sevenfold', amount: 1500, unit: 'sat', purpose: 'dataset sample', band: 'agent', approver: 'self-notify', approved: true, paid: true, at: '2026-08-01T09:40:00Z' },
 ];
 const parentDid = 'did:cid:demo-parent';
+
+// Invocation dashboard — a small ATTENUATED family chain (each hop narrower than its parent), a pending co-sign
+// to decide, and an A2A message-flow showing the privacy contract (a readable+co-signed message discloses its
+// words; a sealed / not-yet-co-signed one shows only its envelope).
+let capabilities: CapabilityRecord[] = [
+  { credentialDid: 'did:cid:cap-root', holder: 'did:cid:parent', holderName: 'flaxscrip (you)', operations: ['prove', 'pass'], resources: ['hearthold:vault'], ceiling: 'MEDIUM', state: 'active' },
+  { credentialDid: 'did:cid:cap-aegis', holder: 'did:cid:aegis', holderName: 'Aegis', operations: ['prove', 'pass'], resources: ['hearthold:vault:location'], ceiling: 'LOW', kinds: ['location'], expires: '2026-11-08', state: 'active', parent: 'did:cid:cap-root' },
+  { credentialDid: 'did:cid:cap-seven', holder: 'did:cid:sevenfold', holderName: 'Sevenfold', operations: ['prove'], resources: ['hearthold:vault:location'], ceiling: 'LOW', kinds: ['location'], expires: '2026-09-08', state: 'active', parent: 'did:cid:cap-aegis' },
+  { credentialDid: 'did:cid:cap-old', holder: 'did:cid:hearthold', holderName: 'Hearthold', operations: ['prove'], resources: ['hearthold:vault:book'], ceiling: 'PUBLIC', state: 'revoked', parent: 'did:cid:cap-root' },
+];
+const coSigns: CoSignApproval[] = [
+  { id: 'cosign-1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:cap-aegis', summary: 'Pass a readable location card to Sevenfold', requestedAt: '2026-08-10T09:12:00Z' },
+];
+const a2aFlow: A2AEnvelope[] = [
+  { id: 'env-1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'message', coSign: 'approved', content: 'Draft the Q3 governance memo when you have cycles.', at: '2026-08-10T09:02:00Z' },
+  { id: 'env-2', from: 'did:cid:sevenfold', to: 'did:cid:hearthold', kind: 'invocation', coSign: 'approved', at: '2026-08-10T09:05:00Z' }, // sealed — not disclosed to you (no readable rendering attached)
+  { id: 'env-3', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', coSign: 'pending', at: '2026-08-10T09:12:00Z' }, // sealed — awaiting your co-sign
+];
 
 // Born-obsidian quarantine queue awaiting the Sovereign's confirmation.
 const queue: TriageItem[] = [
@@ -254,6 +272,24 @@ export const mockSource: DataSource = {
       at: new Date().toISOString(),
     });
     return { id, decision: 'declined' };
+  },
+  async capabilities(): Promise<CapabilityRecord[]> {
+    return capabilities.map((c) => ({ ...c }));
+  },
+  async revokeCapability(credentialDid): Promise<void> {
+    // Revoking flips this hop to `revoked` (fail-closed at next use). §5 will also revoke its whole subtree; the
+    // mock demonstrates the single hop.
+    capabilities = capabilities.map((c) => (c.credentialDid === credentialDid ? { ...c, state: 'revoked' } : c));
+  },
+  async coSignPending(): Promise<CoSignApproval[]> {
+    return [...coSigns];
+  },
+  async declineCoSign(id): Promise<void> {
+    const idx = coSigns.findIndex((c) => c.id === id);
+    if (idx >= 0) coSigns.splice(idx, 1);
+  },
+  async a2aFlow(): Promise<A2AEnvelope[]> {
+    return [...a2aFlow].sort((a, b) => b.at.localeCompare(a.at));
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

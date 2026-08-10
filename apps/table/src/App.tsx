@@ -28,7 +28,8 @@ import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
 import { SpendPanel } from './spend';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type DataSource, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { FamilyDashboard } from './family';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type A2AEnvelope, type CapabilityRecord, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -87,13 +88,17 @@ export function App(): React.JSX.Element {
   const [loggingIn, setLoggingIn] = useState(false);
   // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
   const [sessionRequired, setSessionRequired] = useState(false);
-  // Which screen is showing: the play surface, Contribute (write), Setup (Emissaries), or Spend (family governance).
-  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend'>('table');
+  // Which screen is showing: play surface, Contribute, Setup, Spend, or Family (the invocation dashboard).
+  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family'>('table');
   // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
   const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
   // Family spend governance: escalated spends awaiting the parent (the halt) + the receipts feed (observation).
   const [spendPending, setSpendPending] = useState<SpendApproval[]>([]);
   const [spendReceipts, setSpendReceipts] = useState<SpendReceipt[]>([]);
+  // Invocation dashboard: the family's capability chain, pending co-signs to decide, and the A2A message-flow.
+  const [capabilities, setCapabilities] = useState<CapabilityRecord[]>([]);
+  const [coSigns, setCoSigns] = useState<CoSignApproval[]>([]);
+  const [a2aFlow, setA2aFlow] = useState<A2AEnvelope[]>([]);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -138,6 +143,16 @@ export function App(): React.JSX.Element {
     ]);
     setSpendPending(sp);
     setSpendReceipts(sr);
+    // Invocation dashboard — best-effort (a node without the governance endpoints just shows empty; the live
+    // multi-hop lineage + SSE flow arrive with Hearthold's §5 watch backend).
+    const [caps, cos, flow] = await Promise.all([
+      source.capabilities().catch(() => [] as CapabilityRecord[]),
+      source.coSignPending().catch(() => [] as CoSignApproval[]),
+      source.a2aFlow().catch(() => [] as A2AEnvelope[]),
+    ]);
+    setCapabilities(caps);
+    setCoSigns(cos);
+    setA2aFlow(flow);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -453,6 +468,23 @@ export function App(): React.JSX.Element {
     [refresh],
   );
 
+  // Invocation dashboard governance. Revoke a capability hop (fail-closed at next use) — a Sovereign act that never
+  // grants, so it's safe from the Table. Decline a co-sign — fail-closed, no PIN (Option 1); approve lives at the Signet.
+  const revokeCapability = useCallback(
+    async (credentialDid: string): Promise<void> => {
+      await source.revokeCapability(credentialDid);
+      await refresh();
+    },
+    [refresh],
+  );
+  const declineCoSign = useCallback(
+    async (id: string): Promise<void> => {
+      await source.declineCoSign(id);
+      await refresh();
+    },
+    [refresh],
+  );
+
   // Per-path Contribute gate: is the Emissary that witnesses THIS kind reachable AND authorized (its DID is in
   // the Warden's delegation record)? `image` routes to the image Emissary, text kinds to the text one.
   const emissaryReady = useCallback(
@@ -550,6 +582,9 @@ export function App(): React.JSX.Element {
         <button className={view === 'spend' ? 'active' : ''} onClick={() => setView('spend')}>
           Spend{spendPending.length > 0 && <span className="halt-count">{spendPending.length}</span>}
         </button>
+        <button className={view === 'family' ? 'active' : ''} onClick={() => setView('family')}>
+          Family{coSigns.length > 0 && <span className="halt-count">{coSigns.length}</span>}
+        </button>
       </nav>
 
       {error && <p className="error">Warden error: {error}</p>}
@@ -569,6 +604,10 @@ export function App(): React.JSX.Element {
 
       {view === 'spend' && (
         <SpendPanel pending={spendPending} receipts={spendReceipts} onDecline={declineSpend} needsLogin={IS_LIVE && !member} />
+      )}
+
+      {view === 'family' && (
+        <FamilyDashboard capabilities={capabilities} coSigns={coSigns} flow={a2aFlow} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
       )}
 
       {view === 'table' && (

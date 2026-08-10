@@ -127,6 +127,63 @@ export interface SpendDecisionResponse {
 type PendingSpendFields = { kind?: string; agent?: string; amount?: number; unit?: string; band?: SpendApproval['band']; multifactor?: boolean; summary?: string };
 export { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
+// ── The Invocation Dashboard (governance) — Aegis `AEGIS-HANDOFF-invocation-dashboard.md`. flaxscrip watches the
+// AI family pass ATTENUATED authority hop-by-hop, approves/denies each pass, and revokes any hop (fail-closed at
+// next use). Single-hop approve/revoke + the card box are buildable TODAY; the live MULTI-HOP lineage tree + the
+// A2A SSE flow depend on Hearthold's §5 watch backend (`HEARTHOLD-ASK-attenuation-family-wiring.md`). LOCAL
+// placeholder shapes until published; the co-sign posture is Option 1 (Table declines, approve+PIN at the Signet).
+
+/** One granted capability in the Sovereign's chain. `parent` set ⇒ a delegated (attenuated) hop; a root is the
+ *  Sovereign's own grant. Multi-hop `parent`/lineage is Hearthold §5 — today the list is single-hop. `state`
+ *  drives the revoke UI: revoking flips a hop (and, once §5 lands, its whole subtree) to `revoked`. */
+export interface CapabilityRecord {
+  credentialDid: string;
+  holder: string;            // the agent DID holding it
+  holderName?: string;       // friendly name for display (Warden-authored)
+  operations: string[];      // authority.operations (e.g. ['prove','pass'])
+  resources: string[];       // authority.resources (e.g. ['hearthold:vault:location'])
+  ceiling: string;           // caveats.ceiling — the max sensitivity this hop may disclose
+  kinds?: string[];          // caveats.kinds
+  expires?: string;          // ISO-8601
+  state: 'active' | 'expired' | 'revoked';
+  parent?: string;           // parent capability credentialDid (§5 lineage; undefined = root)
+}
+
+/** A pending co-sign the Sovereign must decide — an agent asking to pass a card / disclose under a capability. Read
+ *  from the Signet snapshot `pending`. Table posture = **decline-only** (Option 1): the envelope + a Decline here;
+ *  approve + PIN happen at the Signet. */
+export interface CoSignApproval {
+  id: string;
+  from: string;              // sender agent (DID or friendly name — Warden-authored)
+  to: string;                // recipient agent
+  kind: string;              // 'card' | 'invocation' | 'message'
+  readable: boolean;         // a readable pass (claims disclosed) vs provenance-only
+  capabilityDid?: string;    // the governing capability
+  summary?: string;          // Warden-authored purpose (never the agent's own words)
+  requestedAt: string;
+}
+
+/** One A2A envelope in the live family message-flow. **Envelope is ALWAYS shown** (from→to, kind, authority,
+ *  co-sign status); `content` is present ONLY when the pass is `readable` AND the Sovereign co-signed it — otherwise
+ *  the words stay sealed ("🔒 encrypted to <recipient>"). Driven by Hearthold's §5 flow-event SSE; degrades to a
+ *  settled-state list today. */
+export interface A2AEnvelope {
+  id: string;
+  from: string;
+  to: string;
+  kind: 'card' | 'invocation' | 'message';
+  capabilityDid?: string;
+  coSign: 'pending' | 'approved' | 'denied' | 'none';
+  content?: string;          // the disclosed rendering — present iff readable && co-signed
+  at: string;
+}
+
+// The co-sign fields Hearthold adds to `PendingApproval` for a card-pass/disclosure co-sign (mapped defensively
+// until published — the exact `kind` string is confirmed with §5). NOT `spend` and NOT a bare `login-sign`.
+type PendingCoSignFields = { kind?: string; from?: string; to?: string; toDid?: string; readable?: boolean; capabilityDid?: string; summary?: string };
+// Pending kinds that represent a card-pass / disclosure co-sign (the dashboard's approve/deny surface).
+const COSIGN_KINDS = new Set(['co-sign', 'card-pass', 'card', 'disclosure', 'crosses-publication']);
+
 /**
  * The Oracle — Divination → Forge → Burn — reconciled to Hearthold's INVOCATION upgrade (`feat/invocation`,
  * 2026-08-07). `POST /api/forge` + `POST /api/present` are REMOVED; forging is now a wallet-bound
@@ -266,6 +323,20 @@ export interface DataSource {
    *  act: it BLOCKS on the member's Signet co-sign (PIN). Returns the issued delegation. The list of authorized
    *  Emissaries is read from `snapshot().delegations`. */
   authorizeEmissary(emissaryDid: string): Promise<DelegateResponse>;
+  // ── Invocation Dashboard (governance) ──
+  /** The Sovereign's granted capability chain (`GET /api/capabilities`). Single-hop today; multi-hop lineage is §5. */
+  capabilities(): Promise<CapabilityRecord[]>;
+  /** Revoke a capability hop — fail-closed at the next invocation through it (`POST /api/revoke-capability`). A
+   *  Sovereign act; NOT gated by the co-sign posture (revoking never grants, so it's safe from the Table). */
+  revokeCapability(credentialDid: string): Promise<void>;
+  /** Pending co-signs awaiting the Sovereign — agents asking to pass a card / disclose (Signet snapshot `pending`). */
+  coSignPending(): Promise<CoSignApproval[]>;
+  /** DECLINE a co-sign — fail-closed, no PIN (Option 1: `POST :4311/api/approve {id, approve:false}`). APPROVE + PIN
+   *  live at the Signet's own surface; there is deliberately no Table approve action. */
+  declineCoSign(id: string): Promise<void>;
+  /** Recent A2A envelopes (the family message-flow). Settled-state today; the live SSE flow is Hearthold §5. Degrades
+   *  to `[]` where the endpoint isn't wired. */
+  a2aFlow(): Promise<A2AEnvelope[]>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -538,6 +609,39 @@ export const liveSource: DataSource = {
   declineSpend: async (id) => {
     const r = await post<ApprovalDecisionResponse>('/api/approve', { id, approve: false }, SIGNET_BASE);
     return { id: r.id, decision: r.decision === 'approved' ? 'approved' : 'declined' };
+  },
+  // ── Invocation Dashboard ──
+  capabilities: async () => (await get<{ capabilities: CapabilityRecord[] }>('/api/capabilities')).capabilities,
+  revokeCapability: async (credentialDid) => {
+    await post<unknown>('/api/revoke-capability', { credentialDid });
+  },
+  // Co-signs live on the SIGNET snapshot `pending` (same place as spend), filtered to card-pass/disclosure kinds and
+  // mapped defensively until §5 publishes the exact shape. Decline uses the existing Signet approve route (no PIN).
+  coSignPending: async () => {
+    const snap = await get<SignetSnapshot>('/api/snapshot', SIGNET_BASE);
+    return snap.pending
+      .filter((p): p is PendingApproval & PendingCoSignFields => COSIGN_KINDS.has(String((p as PendingCoSignFields).kind ?? '')))
+      .map((p) => ({
+        id: p.id,
+        from: p.from ?? p.requester,
+        to: p.to ?? p.toDid ?? '',
+        kind: p.kind === 'invocation' ? 'invocation' : p.kind === 'message' ? 'message' : 'card',
+        readable: p.readable ?? false,
+        ...(p.capabilityDid ? { capabilityDid: p.capabilityDid } : {}),
+        ...(p.summary ?? p.claim ? { summary: p.summary ?? p.claim } : {}),
+        requestedAt: p.receivedAt,
+      }));
+  },
+  declineCoSign: async (id) => {
+    await post<ApprovalDecisionResponse>('/api/approve', { id, approve: false }, SIGNET_BASE);
+  },
+  // §5: the live A2A flow arrives on the SSE stream; a settled-state endpoint is the fallback. Degrade to [] until wired.
+  a2aFlow: async () => {
+    try {
+      return (await get<{ flow: A2AEnvelope[] }>('/api/a2a/flow')).flow;
+    } catch {
+      return [];
+    }
   },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold

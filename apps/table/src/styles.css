@@ -279,6 +279,64 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 /* The forge (invocation) capability grant — a second, distinct Sovereign act beside submit-delegation. */
 .authz-badge.cap { color: var(--scope-shared); font-size: 12px; margin-left: 8px; }
 .authorize-btn.cap { border-color: var(--scope-shared); color: var(--scope-shared); margin-left: 8px; }
+
+/* ── Invocation Dashboard (Family) — governance pane: co-signs · A2A flow · capability chain ─────────── */
+.family-dash { max-width: 1000px; margin: 0 auto; }
+.dash-head { margin-bottom: 18px; }
+.dash-head h2 { font-family: var(--font-display); font-size: 20px; margin: 0 0 4px; }
+.dash-lead { color: var(--ink-dim); font-size: 13px; max-width: 64ch; margin: 0; line-height: 1.5; }
+.dash-grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+@media (min-width: 860px) { .dash-grid { grid-template-columns: 1fr 1fr; } .flow-block { grid-column: 1 / -1; } }
+.dash-block { border: 1px solid var(--deck-edge); border-radius: 12px; background: var(--card-bg); padding: 14px 16px 16px; }
+.dash-block h3 { font-family: var(--font-display); font-size: 14px; margin: 0 0 3px; display: flex; align-items: center; gap: 8px; }
+.dash-count { font-size: 11px; color: var(--ink-dim); background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 999px; padding: 1px 8px; }
+.dash-sub { font-size: 11.5px; color: var(--ink-dim); margin: 0 0 12px; line-height: 1.5; }
+.dash-empty { font-size: 12px; color: var(--ink-dim); padding: 8px 0; }
+.pending-note { font-style: italic; opacity: 0.8; }
+.envelope, .flow-hop, .cosign-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hop b, .flow-hop b { font-family: var(--font-display); }
+.arrow { color: var(--accent); }
+.kind-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--deck-edge); color: var(--ink-dim); white-space: nowrap; }
+.kind-tag.k-card { color: var(--sens-medium); border-color: var(--sens-medium); }
+.kind-tag.k-invocation { color: var(--scope-private); border-color: var(--scope-private); }
+.kind-tag.k-message { color: var(--scope-shared); border-color: var(--scope-shared); }
+.read-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
+.read-tag.readable { color: var(--accent); border: 1px solid var(--accent); }
+.read-tag.prov { color: var(--ink-dim); border: 1px solid var(--deck-edge); }
+.cosign-list, .flow-list, .caps-list { display: flex; flex-direction: column; gap: 9px; list-style: none; margin: 0; padding: 0; }
+.cosign-row { border: 1px solid var(--deck-edge); border-radius: 9px; padding: 10px 11px; }
+.cosign-summary { font-size: 12px; color: var(--ink); margin: 6px 0 2px; }
+.cosign-cap { font-size: 10px; color: var(--ink-dim); font-family: ui-monospace, Menlo, monospace; }
+.cosign-controls { margin-top: 8px; }
+.decline { border: 1px solid #d9534f; color: #d9534f; background: none; border-radius: 14px; padding: 5px 14px; cursor: pointer; font-size: 12px; }
+.decline:disabled { opacity: 0.5; cursor: default; }
+.approve-nudge { font-size: 11px; color: var(--ink-dim); }
+.flow-env { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; border: 1px solid var(--deck-edge); border-radius: 9px; padding: 8px 11px; }
+.flow-env .flow-content { grid-column: 1 / -1; }
+.flow-time { font-size: 10px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.cosign-status { font-size: 10px; white-space: nowrap; }
+.cosign-status.s-approved { color: var(--scope-shared); }
+.cosign-status.s-pending { color: var(--accent); }
+.cosign-status.s-denied { color: #d9534f; }
+.cosign-status.s-none { color: var(--ink-dim); }
+.flow-content { font-size: 12px; }
+.flow-content .disclosed { color: var(--ink); }
+.flow-content .sealed { color: var(--ink-dim); font-style: italic; }
+.cap-row { border: 1px solid var(--deck-edge); border-radius: 9px; padding: 9px 11px; }
+.cap-row.child { margin-left: 18px; border-left: 3px solid var(--accent); }
+.cap-row.st-revoked { opacity: 0.6; }
+.cap-holder b { font-family: var(--font-display); }
+.attenuated { font-size: 9px; color: var(--ink-dim); margin-left: 8px; }
+.cap-scope { font-size: 11px; color: var(--ink-dim); margin: 3px 0; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.cap-ops { color: var(--ink); }
+.cap-ceiling { border: 1px solid var(--deck-edge); border-radius: 8px; padding: 0 6px; }
+.cap-foot { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.state-badge { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 8px; border-radius: 8px; white-space: nowrap; }
+.state-badge.b-active { color: var(--scope-shared); border: 1px solid var(--scope-shared); }
+.state-badge.b-revoked { color: #d9534f; border: 1px solid #d9534f; }
+.state-badge.b-expired { color: var(--ink-dim); border: 1px solid var(--deck-edge); }
+.revoke-btn { border: 1px solid #d9534f; color: #d9534f; background: none; border-radius: 14px; padding: 4px 12px; cursor: pointer; font-size: 11px; }
+.revoke-btn:disabled { opacity: 0.5; cursor: default; }
 .authorize-manual { display: flex; gap: 8px; flex-wrap: wrap; }
 .emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
 .authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }
