@@ -300,10 +300,25 @@ export const mockSource: DataSource = {
   },
   async declineCoSign(id): Promise<void> {
     const idx = coSigns.findIndex((c) => c.id === id);
-    if (idx >= 0) coSigns.splice(idx, 1);
+    if (idx >= 0) {
+      const [c] = coSigns.splice(idx, 1);
+      // A declined pass shows as a DENIED exercise in the flow — the human governed the hop fail-closed.
+      if (c) flow.push({ from: c.from, to: c.to, kind: 'card-pass', decision: 'denied', ts: new Date().toISOString() });
+    }
   },
   async flow(): Promise<FlowEvent[]> {
     return [...flow].sort((a, b) => b.ts.localeCompare(a.ts));
+  },
+  async sendPrompt(toDid, text): Promise<void> {
+    // The Sovereign's prompt lands as a granted flow event (you → the agent) — an encrypted MESSAGE, not a credential.
+    flow.push({ from: 'did:cid:parent', to: toDid, kind: 'message', witnessKind: 'prompt', decision: 'granted', ts: new Date().toISOString() });
+    // The recipient may elect to hand a sub-task onward — Aegis → Sevenfold (flaxscrip's scenario): a co-sign the
+    // human governs, surfacing near-real-time. Demoed for the Aegis → Sevenfold hop.
+    if (toDid === 'did:cid:aegis') {
+      setTimeout(() => {
+        coSigns.push({ id: `cosign-fwd-${Date.now()}`, from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:hop-seven', summary: `Aegis wants to hand a sub-task to Sevenfold: "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`, requestedAt: new Date().toISOString() });
+      }, 1000);
+    }
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

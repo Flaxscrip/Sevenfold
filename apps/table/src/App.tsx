@@ -483,6 +483,23 @@ export function App(): React.JSX.Element {
     },
     [refresh],
   );
+  // Compose + send a prompt-card to a family agent, then refresh; a follow-up refresh picks up the recipient electing
+  // to pass work onward (near-real-time) — the forward hop + its co-sign land in the flow / co-sign pane.
+  const sendPrompt = useCallback(
+    async (toDid: string, text: string): Promise<void> => {
+      await source.sendPrompt(toDid, text);
+      await refresh();
+      setTimeout(() => void refresh(), 1800);
+    },
+    [refresh],
+  );
+  // Family recipients = the unique holders in the lineage forest (the agents you can hand a prompt to).
+  const familyRecipients = (() => {
+    const m = new Map<string, string>();
+    const walk = (ns: LineageNode[]): void => ns.forEach((n) => { m.set(n.holder, n.holderName ?? n.holder); walk(n.children); });
+    walk(lineage);
+    return [...m].map(([did, name]) => ({ did, name }));
+  })();
 
   // Per-path Contribute gate: is the Emissary that witnesses THIS kind reachable AND authorized (its DID is in
   // the Warden's delegation record)? `image` routes to the image Emissary, text kinds to the text one.
@@ -606,7 +623,7 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'family' && (
-        <FamilyDashboard forest={lineage} coSigns={coSigns} flow={flow} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
+        <FamilyDashboard forest={lineage} coSigns={coSigns} flow={flow} recipients={familyRecipients} onSend={sendPrompt} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
       )}
 
       {view === 'table' && (

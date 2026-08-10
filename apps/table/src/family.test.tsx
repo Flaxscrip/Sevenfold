@@ -18,10 +18,29 @@ const node = (over: Partial<LineageNode> = {}): LineageNode => ({
 const coSign = (over: Partial<CoSignApproval> = {}): CoSignApproval => ({
   id: 'c1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:hop', summary: 'Pass a readable location card', requestedAt: '2026-08-10T09:12:00Z', ...over,
 });
-const render = (over: { forest?: LineageNode[]; coSigns?: CoSignApproval[]; flow?: FlowEvent[] } = {}): string =>
+const render = (over: { forest?: LineageNode[]; coSigns?: CoSignApproval[]; flow?: FlowEvent[]; recipients?: { did: string; name: string }[] } = {}): string =>
   renderToStaticMarkup(
-    <FamilyDashboard forest={over.forest ?? []} coSigns={over.coSigns ?? []} flow={over.flow ?? []} onRevoke={async () => {}} onDeclineCoSign={async () => {}} />,
+    <FamilyDashboard
+      forest={over.forest ?? []}
+      coSigns={over.coSigns ?? []}
+      flow={over.flow ?? []}
+      recipients={over.recipients ?? [{ did: 'did:cid:aegis', name: 'Aegis' }]}
+      onSend={async () => {}}
+      onRevoke={async () => {}}
+      onDeclineCoSign={async () => {}}
+    />,
   );
+
+describe('FamilyDashboard — compose a prompt', () => {
+  test('renders the composer with a recipient picker (the family agents) and a Send control', () => {
+    const html = render({ recipients: [{ did: 'did:cid:aegis', name: 'Aegis' }, { did: 'did:cid:sevenfold', name: 'Sevenfold' }] });
+    expect(html).toContain('Send a prompt');
+    expect(html).toContain('compose-text'); // the prompt textarea
+    expect(html).toContain('>Aegis<'); // recipient options
+    expect(html).toContain('>Sevenfold<');
+    expect(html).toContain('send-btn');
+  });
+});
 
 describe('FamilyDashboard — co-sign posture (Option 1)', () => {
   test('a pending co-sign shows the envelope + Decline + a Signet nudge, and NO Table approve control', () => {

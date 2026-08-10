@@ -336,6 +336,15 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .state-badge.b-expired { color: var(--ink-dim); border: 1px solid var(--deck-edge); }
 .revoke-btn { border: 1px solid #d9534f; color: #d9534f; background: none; border-radius: 14px; padding: 4px 12px; cursor: pointer; font-size: 11px; }
 .revoke-btn:disabled { opacity: 0.5; cursor: default; }
+/* Send a prompt — the Sovereign composes a task for a family agent (full-width, atop the dashboard). */
+.compose-block { grid-column: 1 / -1; }
+.compose-text { width: 100%; box-sizing: border-box; background: var(--card-face-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 13px; resize: vertical; }
+.compose-controls { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.compose-to { font-size: 12px; color: var(--ink-dim); display: flex; align-items: center; }
+.compose-to select { font: inherit; font-size: 12px; color: var(--ink); background: var(--card-bg); border: 1px solid var(--deck-edge); border-radius: 8px; padding: 4px 8px; }
+.send-btn { border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 16px; padding: 6px 16px; cursor: pointer; font-size: 12.5px; }
+.send-btn:disabled { opacity: 0.5; cursor: default; }
+.compose-sent { margin-top: 8px; font-size: 11.5px; color: var(--scope-shared); }
 .authorize-manual { display: flex; gap: 8px; flex-wrap: wrap; }
 .emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
 .authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }

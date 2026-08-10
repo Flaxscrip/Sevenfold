@@ -338,6 +338,11 @@ export interface DataSource {
   /** DECLINE a co-sign — fail-closed, no PIN (Option 1: `POST :4311/api/approve {id, approve:false}`). APPROVE + PIN
    *  live at the Signet's own surface; there is deliberately no Table approve action. */
   declineCoSign(id: string): Promise<void>;
+  /** Send a PROMPT / request to a family member — the Sovereign writes a task and hands it to an agent as a simple
+   *  ENCRYPTED MESSAGE (Keymaster `encryptMessage` + DIDComm send; NOT a credential — a prompt needn't be a VC).
+   *  Proposed `POST /api/message/send {toDid, text}` (`HEARTHOLD-ASK-send-prompt-card.md`). The recipient may then
+   *  delegate to a sub-agent — that capability hop co-signs at the Sovereign's Signet, and both surface in the flow. */
+  sendPrompt(toDid: string, text: string): Promise<void>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -648,6 +653,11 @@ export const liveSource: DataSource = {
   },
   declineCoSign: async (id) => {
     await post<ApprovalDecisionResponse>('/api/approve', { id, approve: false }, SIGNET_BASE);
+  },
+  // A prompt/request is a simple ENCRYPTED MESSAGE (Keymaster encryptMessage + DIDComm send), not a credential
+  // (flaxscrip). Proposed `POST /api/message/send {toDid, text}`; `HEARTHOLD-ASK-send-prompt-card.md`. LOCAL until shipped.
+  sendPrompt: async (toDid, text) => {
+    await post<unknown>('/api/message/send', { toDid, text });
   },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold

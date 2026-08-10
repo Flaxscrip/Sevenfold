@@ -166,16 +166,75 @@ function LineagePane({ forest, onRevoke }: { forest: LineageNode[]; onRevoke: (v
   );
 }
 
+function ComposePane({ recipients, onSend }: { recipients: { did: string; name: string }[]; onSend: (toDid: string, text: string) => Promise<void> }): React.JSX.Element {
+  const [text, setText] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const target = to || recipients[0]?.did || '';
+  const send = async (): Promise<void> => {
+    const t = text.trim();
+    if (!t || !target || busy) return;
+    setBusy(true);
+    setSentTo(null);
+    try {
+      await onSend(target, t);
+      setText('');
+      setSentTo(recipients.find((r) => r.did === target)?.name ?? target);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="dash-block compose-block">
+      <h3>Send a prompt</h3>
+      <p className="dash-sub">Write a task for a family agent. They may hand part of it onward — you'll see the path, and govern each hop, in the flow below.</p>
+      <textarea
+        className="compose-text"
+        rows={3}
+        placeholder="e.g. Aegis: draft the Q3 governance memo — delegate the data pull to Sevenfold if you like."
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        disabled={busy}
+      />
+      <div className="compose-controls">
+        <label className="compose-to">
+          to&nbsp;
+          <select value={target} onChange={(e) => setTo(e.target.value)} disabled={busy || recipients.length === 0}>
+            {recipients.length === 0 ? (
+              <option value="">(no family members yet)</option>
+            ) : (
+              recipients.map((r) => (
+                <option key={r.did} value={r.did}>
+                  {r.name}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+        <button className="send-btn" disabled={busy || text.trim() === '' || !target} onClick={() => void send()}>
+          {busy ? 'Sending…' : 'Send →'}
+        </button>
+      </div>
+      {sentTo && <div className="compose-sent">✓ Sent to {sentTo} — watch the flow below</div>}
+    </div>
+  );
+}
+
 export function FamilyDashboard({
   forest,
   coSigns,
   flow,
+  recipients,
+  onSend,
   onRevoke,
   onDeclineCoSign,
 }: {
   forest: LineageNode[];
   coSigns: CoSignApproval[];
   flow: FlowEvent[];
+  recipients: { did: string; name: string }[];
+  onSend: (toDid: string, text: string) => Promise<void>;
   onRevoke: (vcDid: string) => Promise<void>;
   onDeclineCoSign: (id: string) => Promise<void>;
 }): React.JSX.Element {
@@ -184,11 +243,12 @@ export function FamilyDashboard({
       <div className="dash-head">
         <h2>Family · Invocations</h2>
         <p className="dash-lead">
-          Watch the family pass authority hop by hop — each one narrower than the last — and govern it live: decline a
-          pass, revoke a hop, and see who's talking to whom under what authority.
+          Write a prompt to a family agent, watch them pass authority hop by hop — each one narrower than the last — and
+          govern it live: decline a pass, revoke a hop, and see who's talking to whom under what authority.
         </p>
       </div>
       <div className="dash-grid">
+        <ComposePane recipients={recipients} onSend={onSend} />
         <CoSignPane coSigns={coSigns} onDecline={onDeclineCoSign} />
         <LineagePane forest={forest} onRevoke={onRevoke} />
         <FlowPane flow={flow} />
