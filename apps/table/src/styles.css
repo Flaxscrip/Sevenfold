@@ -311,20 +311,19 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .decline { border: 1px solid #d9534f; color: #d9534f; background: none; border-radius: 14px; padding: 5px 14px; cursor: pointer; font-size: 12px; }
 .decline:disabled { opacity: 0.5; cursor: default; }
 .approve-nudge { font-size: 11px; color: var(--ink-dim); }
-.flow-env { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; border: 1px solid var(--deck-edge); border-radius: 9px; padding: 8px 11px; }
-.flow-env .flow-content { grid-column: 1 / -1; }
+.flow-env { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid var(--deck-edge); border-radius: 9px; padding: 8px 11px; }
 .flow-time { font-size: 10px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
-.cosign-status { font-size: 10px; white-space: nowrap; }
-.cosign-status.s-approved { color: var(--scope-shared); }
-.cosign-status.s-pending { color: var(--accent); }
-.cosign-status.s-denied { color: #d9534f; }
-.cosign-status.s-none { color: var(--ink-dim); }
-.flow-content { font-size: 12px; }
-.flow-content .disclosed { color: var(--ink); }
-.flow-content .sealed { color: var(--ink-dim); font-style: italic; }
-.cap-row { border: 1px solid var(--deck-edge); border-radius: 9px; padding: 9px 11px; }
-.cap-row.child { margin-left: 18px; border-left: 3px solid var(--accent); }
-.cap-row.st-revoked { opacity: 0.6; }
+.witness-tag { font-size: 9px; letter-spacing: 0.04em; color: var(--ink-dim); border: 1px dashed var(--deck-edge); border-radius: 8px; padding: 1px 6px; }
+.decision { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.decision.d-granted { color: var(--scope-shared); }
+.decision.d-denied { color: #d9534f; }
+.flow-cap { font-size: 10px; color: var(--ink-dim); font-family: ui-monospace, Menlo, monospace; margin-left: auto; }
+.cap-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--deck-edge); border-radius: 9px; padding: 9px 11px; }
+.cap-row.tree-child { border-left: 3px solid var(--accent); }
+.cap-row.st-revoked { opacity: 0.55; }
+.cap-vc { font-size: 10px; color: var(--ink-dim); font-family: ui-monospace, Menlo, monospace; }
+.cap-holder { min-width: 120px; }
+.cap-foot { margin-left: auto; margin-top: 0; }
 .cap-holder b { font-family: var(--font-display); }
 .attenuated { font-size: 9px; color: var(--ink-dim); margin-left: 8px; }
 .cap-scope { font-size: 11px; color: var(--ink-dim); margin: 3px 0; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }

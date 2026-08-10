@@ -1,27 +1,25 @@
 /**
- * The Invocation Dashboard — the Sovereign's governance pane (Aegis `AEGIS-HANDOFF-invocation-dashboard.md`).
+ * The Invocation Dashboard — the Sovereign's governance pane. Reconciled to Hearthold's shipped §5 watch API
+ * (`HEARTHOLD-NOTE-invocation-workstream-complete.md`): the delegation **lineage forest** (`GET /api/lineage`), the
+ * **A2A message-flow** (`GET /api/flow`), and per-hop **revoke** (`POST /api/revoke-capability`) — all on the
+ * Sovereign/Signet control plane.
  *
- * flaxscrip sits here and watches the AI family (aegis / sevenfold / hearthold) pass ATTENUATED authority to each
- * other — each hop only narrowing the last — and governs it: **decline** any pending co-sign, **revoke** any hop
- * (fail-closed at the next use), and watch the **live A2A message-flow**.
+ * flaxscrip sits here and watches the AI family (aegis / sevenfold / hearthold) pass ATTENUATED authority hop by hop,
+ * and governs it: **decline** any pending co-sign, **revoke** any hop (fail-closed, cascading to the subtree), and
+ * watch the live message-flow.
  *
- * Three panes buildable today (single-hop): pending co-signs, the capability chain, and the flow view. The live
- * MULTI-HOP lineage tree + the SSE-driven flow are Hearthold §5 — the shells here extend to them without a rewrite.
+ * PRIVACY CONTRACT (the flow): **envelope-only by construction** — who acted, on whom, under what authority, and the
+ * OUTCOME. The disclosed content is deliberately NOT shown (it went to the audience, not the governor): monitoring,
+ * not surveillance. The readable-content-when-co-signed card-pass event is a DEFERRED Hearthold seam.
  *
- * PRIVACY CONTRACT (the flow view): the **envelope is ALWAYS shown** (who→who, kind, authority, co-sign status); the
- * **content** appears ONLY when a `readable` pass was co-signed to the Sovereign (the backend attaches the rendering,
- * so we gate on `content` being present) — otherwise the words stay sealed: "🔒 encrypted to <recipient>".
- *
- * APPROVE POSTURE = Option 1 (flaxscrip's call, consistent with spend): the Table shows the pending + lets you
- * DECLINE (fail-closed, no PIN); APPROVE + PIN live at the Signet's own surface. A compromised Table can never grant
- * authority — so there is deliberately no Table approve button, only an "approve at your Signet" nudge.
+ * APPROVE POSTURE = Option 1 (flaxscrip's call): the Table shows a pending co-sign + lets you DECLINE (fail-closed,
+ * no PIN); APPROVE + PIN live at the Signet. A compromised Table can never grant authority.
  */
 import { useState } from 'react';
 
-import type { A2AEnvelope, CapabilityRecord, CoSignApproval } from './warden';
+import type { CoSignApproval, FlowEvent, LineageNode } from './warden';
 
 const shortDid = (s: string): string => (s.startsWith('did:cid:') && s.length > 22 ? `${s.slice(0, 15)}…${s.slice(-5)}` : s);
-/** Prefer a friendly name; shorten a bare DID for display. */
 const agent = (s: string): string => shortDid(s);
 
 function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecline: (id: string) => Promise<void> }): React.JSX.Element {
@@ -40,7 +38,7 @@ function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecli
       <h3>
         Pending co-signs <span className="dash-count">{coSigns.length}</span>
       </h3>
-      <p className="dash-sub">An agent is asking to pass a card or disclose under a capability. You decide — approve at your Signet, or decline here.</p>
+      <p className="dash-sub">An agent is asking to pass a card or disclose under a capability. Decline here; approve at your Signet.</p>
       {coSigns.length === 0 ? (
         <p className="dash-empty">Nothing waiting.</p>
       ) : (
@@ -60,7 +58,6 @@ function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecli
                 <button className="decline" disabled={busy === c.id} onClick={() => void decline(c.id)}>
                   {busy === c.id ? 'Declining…' : 'Decline'}
                 </button>
-                {/* Option 1: no Table approve — PIN lives at the Signet. */}
                 <span className="approve-nudge" title="Approve + PIN happen at your Signet — never the Table">Approve at your Signet ↗</span>
               </div>
             </div>
@@ -71,39 +68,34 @@ function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecli
   );
 }
 
-const COSIGN_LABEL: Record<A2AEnvelope['coSign'], string> = {
-  pending: '⧖ awaiting co-sign',
-  approved: '✓ co-signed',
-  denied: '✗ denied',
-  none: 'no co-sign',
-};
-
-function A2AFlowPane({ flow }: { flow: A2AEnvelope[] }): React.JSX.Element {
+function FlowPane({ flow }: { flow: FlowEvent[] }): React.JSX.Element {
   return (
     <div className="dash-block flow-block">
-      <h3>Live message flow</h3>
+      <h3>Message flow</h3>
       <p className="dash-sub">
-        Who's talking to whom, under what authority. The <em>envelope</em> is always visible; the <em>words</em> only when a
-        readable pass was co-signed to you.
+        Who acted, on whom, under what authority — and the outcome. <b>Monitoring, not surveillance:</b> the disclosed
+        content isn't here (it went to the audience, not you).
       </p>
       {flow.length === 0 ? (
         <p className="dash-empty">
-          No traffic yet. <span className="pending-note">The live stream arrives with Hearthold's watch backend (§5).</span>
+          No traffic yet. <span className="pending-note">Live SSE flow is a follow-up; this list refreshes on the cycle.</span>
         </p>
       ) : (
         <ul className="flow-list">
-          {flow.map((e) => (
-            <li className={`flow-env cs-${e.coSign}`} key={e.id}>
-              <span className="flow-time">{e.at.slice(11, 16)}</span>
+          {flow.map((e, i) => (
+            <li className={`flow-env dec-${e.decision ?? 'na'}`} key={`${e.ts}-${i}`}>
+              <span className="flow-time">{e.ts.slice(11, 16)}</span>
               <span className="flow-hop">
                 <b>{agent(e.from)}</b> <span className="arrow" aria-hidden="true">→</span> <b>{agent(e.to)}</b>
               </span>
-              <span className={`kind-tag k-${e.kind}`}>{e.kind}</span>
-              <span className={`cosign-status s-${e.coSign}`}>{COSIGN_LABEL[e.coSign]}</span>
-              {/* Privacy contract: content shows ONLY when present (backend attaches it iff readable && co-signed). */}
-              <div className="flow-content">
-                {e.content ? <span className="disclosed">{e.content}</span> : <span className="sealed">🔒 encrypted to {agent(e.to)}</span>}
-              </div>
+              <span className="kind-tag">{e.kind}</span>
+              {e.witnessKind && <span className="witness-tag">{e.witnessKind}</span>}
+              {e.decision && <span className={`decision d-${e.decision}`}>{e.decision}</span>}
+              {e.governingCapabilityDid && (
+                <span className="flow-cap" title={e.governingCapabilityDid}>
+                  under {shortDid(e.governingCapabilityDid)}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -112,13 +104,43 @@ function A2AFlowPane({ flow }: { flow: A2AEnvelope[] }): React.JSX.Element {
   );
 }
 
-function CapabilitiesPane({ capabilities, onRevoke }: { capabilities: CapabilityRecord[]; onRevoke: (credentialDid: string) => Promise<void> }): React.JSX.Element {
+function LineageNodeRow({ node, depth, onRevoke, busy }: { node: LineageNode; depth: number; onRevoke: (vcDid: string) => void; busy: string | null }): React.JSX.Element {
+  const revoked = !!node.revoked;
+  return (
+    <>
+      <li className={`cap-row ${revoked ? 'st-revoked' : 'st-active'} ${depth > 0 ? 'tree-child' : ''}`} style={{ marginLeft: `${depth * 20}px` }}>
+        <div className="cap-holder">
+          <b>{agent(node.holderName ?? node.holder)}</b>
+          <span className="attenuated" title="depth of the hop in the chain">{depth === 0 ? 'root' : `⤷ hop ${node.counter}`}</span>
+        </div>
+        <div className="cap-scope">
+          <span className="cap-vc" title={node.vcDid}>{shortDid(node.vcDid)}</span>
+        </div>
+        <div className="cap-foot">
+          <span className={`state-badge b-${revoked ? 'revoked' : 'active'}`}>{revoked ? 'revoked' : 'active'}</span>
+          {!revoked && (
+            <button className="revoke-btn" disabled={busy === node.vcDid} onClick={() => onRevoke(node.vcDid)}>
+              {busy === node.vcDid ? 'Revoking…' : 'Revoke'}
+            </button>
+          )}
+        </div>
+      </li>
+      {node.children.map((ch) => (
+        <LineageNodeRow key={ch.vcDid} node={ch} depth={depth + 1} onRevoke={onRevoke} busy={busy} />
+      ))}
+    </>
+  );
+}
+
+const nodeCount = (nodes: LineageNode[]): number => nodes.reduce((n, x) => n + 1 + nodeCount(x.children), 0);
+
+function LineagePane({ forest, onRevoke }: { forest: LineageNode[]; onRevoke: (vcDid: string) => Promise<void> }): React.JSX.Element {
   const [busy, setBusy] = useState<string | null>(null);
-  const revoke = async (did: string): Promise<void> => {
+  const revoke = async (vcDid: string): Promise<void> => {
     if (busy) return;
-    setBusy(did);
+    setBusy(vcDid);
     try {
-      await onRevoke(did);
+      await onRevoke(vcDid);
     } finally {
       setBusy(null);
     }
@@ -126,43 +148,17 @@ function CapabilitiesPane({ capabilities, onRevoke }: { capabilities: Capability
   return (
     <div className="dash-block caps-block">
       <h3>
-        Capability chain <span className="dash-count">{capabilities.length}</span>
+        Delegation lineage <span className="dash-count">{nodeCount(forest)}</span>
       </h3>
-      <p className="dash-sub">Authority the family holds — each hop narrower than its parent. Revoke any hop; it fails closed at the next use.</p>
-      {capabilities.length === 0 ? (
-        <p className="dash-empty">No capabilities granted.</p>
+      <p className="dash-sub">Who holds authority, and who they've passed a narrower slice to. Revoke any hop — it fails closed at the next use and takes its whole subtree with it.</p>
+      {forest.length === 0 ? (
+        <p className="dash-empty">
+          No delegations yet. <span className="pending-note">Mint a root at the Sovereign and delegate onward to light up the tree.</span>
+        </p>
       ) : (
-        <ul className="caps-list">
-          {capabilities.map((c) => (
-            <li className={`cap-row st-${c.state} ${c.parent ? 'child' : 'root'}`} key={c.credentialDid}>
-              <div className="cap-holder">
-                <b>{agent(c.holderName ?? c.holder)}</b>
-                {c.parent && (
-                  <span className="attenuated" title="a narrowed hop of its parent capability">
-                    ⤷ attenuated
-                  </span>
-                )}
-              </div>
-              <div className="cap-scope">
-                <span className="cap-ops">{c.operations.join(', ')}</span>
-                {c.resources.length > 0 && (
-                  <>
-                    {' on '}
-                    <span className="cap-res">{c.resources.join(', ')}</span>
-                  </>
-                )}
-                <span className="cap-ceiling" title="the highest sensitivity this hop may disclose">≤ {c.ceiling}</span>
-                {c.expires && <span className="cap-exp">until {c.expires.slice(0, 10)}</span>}
-              </div>
-              <div className="cap-foot">
-                <span className={`state-badge b-${c.state}`}>{c.state}</span>
-                {c.state === 'active' && (
-                  <button className="revoke-btn" disabled={busy === c.credentialDid} onClick={() => void revoke(c.credentialDid)}>
-                    {busy === c.credentialDid ? 'Revoking…' : 'Revoke'}
-                  </button>
-                )}
-              </div>
-            </li>
+        <ul className="caps-list tree">
+          {forest.map((n) => (
+            <LineageNodeRow key={n.vcDid} node={n} depth={0} onRevoke={revoke} busy={busy} />
           ))}
         </ul>
       )}
@@ -171,16 +167,16 @@ function CapabilitiesPane({ capabilities, onRevoke }: { capabilities: Capability
 }
 
 export function FamilyDashboard({
-  capabilities,
+  forest,
   coSigns,
   flow,
   onRevoke,
   onDeclineCoSign,
 }: {
-  capabilities: CapabilityRecord[];
+  forest: LineageNode[];
   coSigns: CoSignApproval[];
-  flow: A2AEnvelope[];
-  onRevoke: (credentialDid: string) => Promise<void>;
+  flow: FlowEvent[];
+  onRevoke: (vcDid: string) => Promise<void>;
   onDeclineCoSign: (id: string) => Promise<void>;
 }): React.JSX.Element {
   return (
@@ -188,14 +184,14 @@ export function FamilyDashboard({
       <div className="dash-head">
         <h2>Family · Invocations</h2>
         <p className="dash-lead">
-          Watch the family pass authority hop by hop — each one narrower than the last — and govern it live: decline a pass,
-          revoke a hop, read only what's been disclosed to you.
+          Watch the family pass authority hop by hop — each one narrower than the last — and govern it live: decline a
+          pass, revoke a hop, and see who's talking to whom under what authority.
         </p>
       </div>
       <div className="dash-grid">
         <CoSignPane coSigns={coSigns} onDecline={onDeclineCoSign} />
-        <A2AFlowPane flow={flow} />
-        <CapabilitiesPane capabilities={capabilities} onRevoke={onRevoke} />
+        <LineagePane forest={forest} onRevoke={onRevoke} />
+        <FlowPane flow={flow} />
       </div>
     </section>
   );

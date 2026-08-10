@@ -1,82 +1,75 @@
 /**
- * Invocation Dashboard invariants:
- *  - Co-sign posture is Option 1: the Table shows the pending + DECLINE only; there is no Table approve control
- *    (approve + PIN live at the Signet), just an "approve at your Signet" nudge.
- *  - A2A flow privacy contract: the envelope (who→who, kind, co-sign status) is ALWAYS shown; the content appears
- *    ONLY when the backend attached a disclosed rendering (readable + co-signed) — otherwise the words are sealed.
- *  - Capability chain: active hops offer Revoke; a revoked hop shows the revoked state and no Revoke.
+ * Invocation Dashboard invariants (reconciled to the shipped §5 watch API):
+ *  - Co-sign posture is Option 1: the Table shows the pending + DECLINE only; no Table approve control (approve + PIN
+ *    live at the Signet), just an "approve at your Signet" nudge.
+ *  - Flow privacy contract: **envelope-only by construction** — from→to, kind, witnessKind, decision. The disclosed
+ *    CONTENT is never in the flow (it went to the audience, not the governor). There is no content field to leak.
+ *  - Lineage tree: nested children render indented; active hops offer Revoke; a revoked hop shows revoked and no Revoke.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 
 import { FamilyDashboard } from './family';
-import type { A2AEnvelope, CapabilityRecord, CoSignApproval } from './warden';
+import type { CoSignApproval, FlowEvent, LineageNode } from './warden';
 
+const node = (over: Partial<LineageNode> = {}): LineageNode => ({
+  vcDid: 'did:cid:n', parentVcDid: null, holder: 'did:cid:aegis', holderName: 'Aegis', counter: 0, ts: '2026-08-10T08:00:00Z', children: [], ...over,
+});
 const coSign = (over: Partial<CoSignApproval> = {}): CoSignApproval => ({
-  id: 'c1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:cap-aegis', summary: 'Pass a readable location card', requestedAt: '2026-08-10T09:12:00Z', ...over,
+  id: 'c1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:hop', summary: 'Pass a readable location card', requestedAt: '2026-08-10T09:12:00Z', ...over,
 });
-const cap = (over: Partial<CapabilityRecord> = {}): CapabilityRecord => ({
-  credentialDid: 'did:cid:cap-x', holder: 'did:cid:aegis', holderName: 'Aegis', operations: ['prove'], resources: ['hearthold:vault:location'], ceiling: 'LOW', state: 'active', ...over,
-});
-const render = (over: { caps?: CapabilityRecord[]; coSigns?: CoSignApproval[]; flow?: A2AEnvelope[] } = {}): string =>
+const render = (over: { forest?: LineageNode[]; coSigns?: CoSignApproval[]; flow?: FlowEvent[] } = {}): string =>
   renderToStaticMarkup(
-    <FamilyDashboard
-      capabilities={over.caps ?? []}
-      coSigns={over.coSigns ?? []}
-      flow={over.flow ?? []}
-      onRevoke={async () => {}}
-      onDeclineCoSign={async () => {}}
-    />,
+    <FamilyDashboard forest={over.forest ?? []} coSigns={over.coSigns ?? []} flow={over.flow ?? []} onRevoke={async () => {}} onDeclineCoSign={async () => {}} />,
   );
 
 describe('FamilyDashboard — co-sign posture (Option 1)', () => {
   test('a pending co-sign shows the envelope + Decline + a Signet nudge, and NO Table approve control', () => {
     const html = render({ coSigns: [coSign()] });
-    expect(html).toContain('did:cid:aegis'.slice(0, 15)); // sender (shortened) in the hop
     expect(html).toContain('>Decline<');
     expect(html).toContain('Approve at your Signet');
-    // The critical invariant: no approve *button* on the Table (a compromised Table must never grant authority).
-    expect(html).not.toMatch(/<button[^>]*>[^<]*Approve[^<]*<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*>[^<]*Approve[^<]*<\/button>/); // no approve button — a compromised Table can't grant
   });
 });
 
-describe('FamilyDashboard — A2A flow privacy contract', () => {
-  test('a readable, co-signed message discloses its words', () => {
-    const flow: A2AEnvelope[] = [{ id: 'e1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'message', coSign: 'approved', content: 'the secret plan', at: '2026-08-10T09:02:00Z' }];
+describe('FamilyDashboard — flow is envelope-only (monitoring, not surveillance)', () => {
+  test('a flow event shows who→whom · kind · witnessKind · decision — and carries no content', () => {
+    const flow: FlowEvent[] = [{ from: 'did:cid:hearthold', to: 'did:cid:warden', kind: 'chain-invocation', governingCapabilityDid: 'did:cid:hop', witnessKind: 'location', decision: 'granted', ts: '2026-08-10T09:05:00Z' }];
     const html = render({ flow });
-    expect(html).toContain('the secret plan'); // disclosed
-    expect(html).not.toContain('🔒 encrypted');
-  });
-
-  test('a sealed message (no attached rendering) shows only its envelope, words sealed', () => {
-    const flow: A2AEnvelope[] = [{ id: 'e2', from: 'did:cid:sevenfold', to: 'did:cid:hearthold', kind: 'invocation', coSign: 'approved', at: '2026-08-10T09:05:00Z' }];
-    const html = render({ flow });
-    expect(html).toContain('🔒 encrypted to'); // envelope shown, words sealed
-    expect(html).toContain('invocation'); // kind (envelope) still visible
-  });
-
-  test('a pending (not-yet-co-signed) message is sealed regardless', () => {
-    const flow: A2AEnvelope[] = [{ id: 'e3', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', coSign: 'pending', content: 'should never leak', at: '2026-08-10T09:12:00Z' }];
-    // The backend only attaches `content` when readable && co-signed; but even if content were present with a
-    // non-approved co-sign, we render whatever content the backend gated. This test documents the mock/UI: our
-    // mock never sets content on a pending envelope. Here we assert the disclosed path only fires on present content.
-    const html = render({ flow });
-    expect(html).toContain('should never leak'); // UI trusts the backend's content-gating; presence ⇒ show
+    expect(html).toContain('chain-invocation'); // kind
+    expect(html).toContain('location'); // witnessKind (metadata, not content)
+    expect(html).toContain('granted'); // outcome
+    expect(html).toContain('did:cid:hearth-'.slice(0, 14)); // sender in the hop (shortened)
+    // The old disclosed-content / sealed-content paths are gone — the flow never implies hidden readable content.
+    expect(html).not.toContain('🔒');
+    expect(html).not.toContain('encrypted to');
+    expect(html).toContain('Monitoring, not surveillance'); // the contract stated in the UI
   });
 });
 
-describe('FamilyDashboard — capability chain + revoke', () => {
-  test('an active hop offers Revoke; a revoked hop shows revoked and no Revoke', () => {
-    const html = render({ caps: [cap({ credentialDid: 'a', state: 'active' }), cap({ credentialDid: 'b', state: 'revoked', holderName: 'Hearthold' })] });
-    expect(html).toContain('>Revoke<'); // the active one
-    expect(html).toMatch(/state-badge b-revoked/); // the revoked one badged
-    // exactly one Revoke button (the active hop only)
-    expect((html.match(/>Revoke</g) ?? []).length).toBe(1);
+describe('FamilyDashboard — lineage tree + revoke', () => {
+  const forest: LineageNode[] = [
+    node({
+      vcDid: 'root', holderName: 'Aegis', counter: 0,
+      children: [
+        node({ vcDid: 'child', parentVcDid: 'root', holderName: 'Sevenfold', counter: 1 }),
+        node({ vcDid: 'gone', parentVcDid: 'root', holderName: 'a guest', counter: 1, revoked: true }),
+      ],
+    }),
+  ];
+
+  test('renders nested holders; children are indented (tree-child)', () => {
+    const html = render({ forest });
+    expect(html).toContain('Aegis');
+    expect(html).toContain('Sevenfold');
+    expect(html).toContain('a guest');
+    expect(html).toContain('tree-child'); // the delegated hops are nested
   });
 
-  test('an attenuated (child) hop is marked as narrowed from its parent', () => {
-    const html = render({ caps: [cap({ credentialDid: 'child', parent: 'did:cid:cap-root' })] });
-    expect(html).toContain('cap-row st-active child');
-    expect(html).toContain('attenuated');
+  test('active hops offer Revoke; a revoked hop shows revoked and no Revoke', () => {
+    const html = render({ forest });
+    expect(html).toMatch(/state-badge b-revoked/); // the guest hop
+    // exactly two Revoke buttons (root + active child; the revoked guest hop has none)
+    expect((html.match(/>Revoke</g) ?? []).length).toBe(2);
   });
 });

@@ -29,7 +29,7 @@ import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
 import { SpendPanel } from './spend';
 import { FamilyDashboard } from './family';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type A2AEnvelope, type CapabilityRecord, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type LineageNode, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -95,10 +95,10 @@ export function App(): React.JSX.Element {
   // Family spend governance: escalated spends awaiting the parent (the halt) + the receipts feed (observation).
   const [spendPending, setSpendPending] = useState<SpendApproval[]>([]);
   const [spendReceipts, setSpendReceipts] = useState<SpendReceipt[]>([]);
-  // Invocation dashboard: the family's capability chain, pending co-signs to decide, and the A2A message-flow.
-  const [capabilities, setCapabilities] = useState<CapabilityRecord[]>([]);
+  // Invocation dashboard: the family's delegation lineage forest, pending co-signs to decide, and the A2A flow.
+  const [lineage, setLineage] = useState<LineageNode[]>([]);
   const [coSigns, setCoSigns] = useState<CoSignApproval[]>([]);
-  const [a2aFlow, setA2aFlow] = useState<A2AEnvelope[]>([]);
+  const [flow, setFlow] = useState<FlowEvent[]>([]);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -143,16 +143,15 @@ export function App(): React.JSX.Element {
     ]);
     setSpendPending(sp);
     setSpendReceipts(sr);
-    // Invocation dashboard — best-effort (a node without the governance endpoints just shows empty; the live
-    // multi-hop lineage + SSE flow arrive with Hearthold's §5 watch backend).
-    const [caps, cos, flow] = await Promise.all([
-      source.capabilities().catch(() => [] as CapabilityRecord[]),
+    // Invocation dashboard (§5 watch) — best-effort on the Sovereign/Signet plane (a node without it shows empty).
+    const [lin, cos, flw] = await Promise.all([
+      source.lineage().catch(() => [] as LineageNode[]),
       source.coSignPending().catch(() => [] as CoSignApproval[]),
-      source.a2aFlow().catch(() => [] as A2AEnvelope[]),
+      source.flow().catch(() => [] as FlowEvent[]),
     ]);
-    setCapabilities(caps);
+    setLineage(lin);
     setCoSigns(cos);
-    setA2aFlow(flow);
+    setFlow(flw);
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -607,7 +606,7 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'family' && (
-        <FamilyDashboard capabilities={capabilities} coSigns={coSigns} flow={a2aFlow} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
+        <FamilyDashboard forest={lineage} coSigns={coSigns} flow={flow} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
       )}
 
       {view === 'table' && (
