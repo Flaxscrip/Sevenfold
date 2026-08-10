@@ -345,6 +345,24 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .send-btn { border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 16px; padding: 6px 16px; cursor: pointer; font-size: 12.5px; }
 .send-btn:disabled { opacity: 0.5; cursor: default; }
 .compose-sent { margin-top: 8px; font-size: 11.5px; color: var(--scope-shared); }
+/* VC Composer (Compose tab) — schema-driven credential issuance; fields come from the schema's properties. */
+.compose-card { max-width: 640px; margin: 0 auto; }
+.compose-card-body { border: 1px solid var(--deck-edge); border-radius: 12px; background: var(--card-bg); padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
+.cc-row { display: flex; flex-direction: column; gap: 5px; }
+.cc-row-label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-dim); }
+.cc-row select, .cc-field select, .cc-field input[type="text"], .cc-field input[type="number"], .cc-field input[type="date"], .cc-manual { font: inherit; font-size: 13px; color: var(--ink); background: var(--card-face-bg); border: 1px solid var(--deck-edge); border-radius: 8px; padding: 6px 9px; }
+.cc-fields { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--deck-edge); border-bottom: 1px solid var(--deck-edge); padding: 12px 0; }
+.cc-field { display: flex; flex-direction: column; gap: 4px; }
+.cc-field input[type="checkbox"] { align-self: flex-start; width: auto; }
+.cc-label { font-size: 12px; color: var(--ink); }
+.cc-label .req { color: #d9534f; }
+.cc-manual { width: 100%; box-sizing: border-box; }
+.cc-actions { display: flex; align-items: center; gap: 12px; }
+.issue-btn { border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 16px; padding: 6px 16px; cursor: pointer; font-size: 12.5px; }
+.issue-btn:disabled { opacity: 0.5; cursor: default; }
+.cc-hint { font-size: 11px; color: var(--ink-dim); }
+.cc-result { font-size: 12.5px; color: var(--scope-shared); }
+.cc-result code { font-family: ui-monospace, Menlo, monospace; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 6px; border-radius: 5px; }
 .authorize-manual { display: flex; gap: 8px; flex-wrap: wrap; }
 .emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
 .authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }

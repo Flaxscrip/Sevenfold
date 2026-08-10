@@ -15,14 +15,17 @@
  * APPROVE POSTURE = Option 1 (flaxscrip's call): the Table shows a pending co-sign + lets you DECLINE (fail-closed,
  * no PIN); APPROVE + PIN live at the Signet. A compromised Table can never grant authority.
  */
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 
 import type { CoSignApproval, FlowEvent, LineageNode } from './warden';
 
-const shortDid = (s: string): string => (s.startsWith('did:cid:') && s.length > 22 ? `${s.slice(0, 15)}…${s.slice(-5)}` : s);
-const agent = (s: string): string => shortDid(s);
+export const shortDid = (s: string): string => (s.startsWith('did:cid:') && s.length > 22 ? `${s.slice(0, 15)}…${s.slice(-5)}` : s);
+/** Resolve a DID → a friendly name from the alias directory; the default falls back to the short DID. Provided by the
+ *  dashboard from the Sovereign's local aliases, so every DID renders as "Aegis / Bob / Sevenfold", not a raw did:cid. */
+const NameContext = createContext<(did: string) => string>(shortDid);
 
 function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecline: (id: string) => Promise<void> }): React.JSX.Element {
+  const nameOf = useContext(NameContext);
   const [busy, setBusy] = useState<string | null>(null);
   const decline = async (id: string): Promise<void> => {
     if (busy) return;
@@ -47,7 +50,7 @@ function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecli
             <div className="cosign-row" key={c.id}>
               <div className="envelope">
                 <span className="hop">
-                  <b>{agent(c.from)}</b> <span className="arrow" aria-hidden="true">→</span> <b>{agent(c.to)}</b>
+                  <b>{nameOf(c.from)}</b> <span className="arrow" aria-hidden="true">→</span> <b>{nameOf(c.to)}</b>
                 </span>
                 <span className={`kind-tag k-${c.kind}`}>{c.kind}</span>
                 <span className={`read-tag ${c.readable ? 'readable' : 'prov'}`}>{c.readable ? 'readable' : 'provenance'}</span>
@@ -69,6 +72,7 @@ function CoSignPane({ coSigns, onDecline }: { coSigns: CoSignApproval[]; onDecli
 }
 
 function FlowPane({ flow }: { flow: FlowEvent[] }): React.JSX.Element {
+  const nameOf = useContext(NameContext);
   return (
     <div className="dash-block flow-block">
       <h3>Message flow</h3>
@@ -86,7 +90,7 @@ function FlowPane({ flow }: { flow: FlowEvent[] }): React.JSX.Element {
             <li className={`flow-env dec-${e.decision ?? 'na'}`} key={`${e.ts}-${i}`}>
               <span className="flow-time">{e.ts.slice(11, 16)}</span>
               <span className="flow-hop">
-                <b>{agent(e.from)}</b> <span className="arrow" aria-hidden="true">→</span> <b>{agent(e.to)}</b>
+                <b>{nameOf(e.from)}</b> <span className="arrow" aria-hidden="true">→</span> <b>{nameOf(e.to)}</b>
               </span>
               <span className="kind-tag">{e.kind}</span>
               {e.witnessKind && <span className="witness-tag">{e.witnessKind}</span>}
@@ -105,12 +109,13 @@ function FlowPane({ flow }: { flow: FlowEvent[] }): React.JSX.Element {
 }
 
 function LineageNodeRow({ node, depth, onRevoke, busy }: { node: LineageNode; depth: number; onRevoke: (vcDid: string) => void; busy: string | null }): React.JSX.Element {
+  const nameOf = useContext(NameContext);
   const revoked = !!node.revoked;
   return (
     <>
       <li className={`cap-row ${revoked ? 'st-revoked' : 'st-active'} ${depth > 0 ? 'tree-child' : ''}`} style={{ marginLeft: `${depth * 20}px` }}>
         <div className="cap-holder">
-          <b>{agent(node.holderName ?? node.holder)}</b>
+          <b>{node.holderName ?? nameOf(node.holder)}</b>
           <span className="attenuated" title="depth of the hop in the chain">{depth === 0 ? 'root' : `⤷ hop ${node.counter}`}</span>
         </div>
         <div className="cap-scope">
@@ -226,6 +231,7 @@ export function FamilyDashboard({
   coSigns,
   flow,
   recipients,
+  nameOf = shortDid,
   onSend,
   onRevoke,
   onDeclineCoSign,
@@ -234,11 +240,14 @@ export function FamilyDashboard({
   coSigns: CoSignApproval[];
   flow: FlowEvent[];
   recipients: { did: string; name: string }[];
+  /** DID → friendly name (from the Sovereign's local alias directory). Defaults to the short DID. */
+  nameOf?: (did: string) => string;
   onSend: (toDid: string, text: string) => Promise<void>;
   onRevoke: (vcDid: string) => Promise<void>;
   onDeclineCoSign: (id: string) => Promise<void>;
 }): React.JSX.Element {
   return (
+    <NameContext.Provider value={nameOf}>
     <section className="family-dash">
       <div className="dash-head">
         <h2>Family · Invocations</h2>
@@ -254,5 +263,6 @@ export function FamilyDashboard({
         <FlowPane flow={flow} />
       </div>
     </section>
+    </NameContext.Provider>
   );
 }

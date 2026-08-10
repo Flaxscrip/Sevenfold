@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { AcceptCapabilityResponse, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, JsonSchema, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -110,6 +110,32 @@ const flow: FlowEvent[] = [
   { from: 'did:cid:hearthold', to: 'did:cid:warden', kind: 'chain-invocation', governingCapabilityDid: 'did:cid:hop-hh', witnessKind: 'location', decision: 'granted', ts: '2026-08-10T09:05:00Z' },
   { from: 'did:cid:sevenfold', to: 'did:cid:aegis', kind: 'card-pass', governingCapabilityDid: 'did:cid:hop-seven', decision: 'granted', ts: '2026-08-10T09:02:00Z' },
   { from: 'did:cid:guest', to: 'did:cid:warden', kind: 'invocation', witnessKind: 'book', decision: 'denied', ts: '2026-08-10T09:12:00Z' },
+];
+
+// A local named-DID directory (Keymaster aliases) — the family + a peer, so the dashboard reads in names.
+const aliases: Alias[] = [
+  { name: 'you', did: 'did:cid:parent' },
+  { name: 'Aegis', did: 'did:cid:aegis' },
+  { name: 'Sevenfold', did: 'did:cid:sevenfold' },
+  { name: 'Hearthold', did: 'did:cid:hearthold' },
+  { name: 'the Warden', did: 'did:cid:warden' },
+  { name: 'Bob', did: 'did:cid:bob' },
+];
+
+// Registered credential types the Sovereign can issue — real draft-07 shapes (title = type, required `type` claim).
+const SCHEMAS: { summary: SchemaSummary; schema: JsonSchema }[] = [
+  {
+    summary: { schemaDid: 'did:cid:schema-endorsement', title: 'Endorsement', name: 'endorsement' },
+    schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Endorsement', type: 'object', additionalProperties: true, required: ['type', 'skill'], properties: { type: { type: 'string' }, skill: { type: 'string', title: 'Skill / for what' }, note: { type: 'string', title: 'Note' } } },
+  },
+  {
+    summary: { schemaDid: 'did:cid:schema-membership', title: 'Membership', name: 'membership' },
+    schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Membership', type: 'object', additionalProperties: true, required: ['type', 'sphere', 'role'], properties: { type: { type: 'string' }, sphere: { type: 'string', title: 'Sphere / group' }, role: { type: 'string', enum: ['member', 'admin', 'guest'], title: 'Role' }, since: { type: 'string', format: 'date', title: 'Member since' } } },
+  },
+  {
+    summary: { schemaDid: 'did:cid:schema-ticket', title: 'Access Ticket', name: 'ticket' },
+    schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Access Ticket', type: 'object', additionalProperties: true, required: ['type', 'resource'], properties: { type: { type: 'string' }, resource: { type: 'string', title: 'Resource' }, tier: { type: 'string', enum: ['bronze', 'silver', 'gold'], title: 'Tier' }, transferable: { type: 'boolean', title: 'Transferable?' } } },
+  },
 ];
 
 // Revoke a node by vcDid AND cascade to its whole subtree (fail-closed) — mirrors verifyAttenuationChain.
@@ -319,6 +345,26 @@ export const mockSource: DataSource = {
         coSigns.push({ id: `cosign-fwd-${Date.now()}`, from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:hop-seven', summary: `Aegis wants to hand a sub-task to Sevenfold: "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`, requestedAt: new Date().toISOString() });
       }, 1000);
     }
+  },
+  async aliases(): Promise<Alias[]> {
+    return [...aliases];
+  },
+  async addAlias(name, did): Promise<void> {
+    const i = aliases.findIndex((a) => a.did === did);
+    if (i >= 0) aliases[i] = { name, did };
+    else aliases.push({ name, did });
+  },
+  async schemas(): Promise<SchemaSummary[]> {
+    return SCHEMAS.map((s) => ({ ...s.summary }));
+  },
+  async schema(schemaDid): Promise<JsonSchema> {
+    const s = SCHEMAS.find((x) => x.summary.schemaDid === schemaDid);
+    if (!s) throw new Error(`unknown schema: ${schemaDid}`);
+    return JSON.parse(JSON.stringify(s.schema)) as JsonSchema;
+  },
+  async issueCard(_schemaDid, _subjectDid, _claims): Promise<string> {
+    // The daemon signs as the session Sovereign and returns the VC DID; the mock just mints a fresh one.
+    return `did:cid:vc-${Date.now()}`;
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

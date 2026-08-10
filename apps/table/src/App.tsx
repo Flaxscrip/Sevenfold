@@ -28,8 +28,9 @@ import { InboundCard } from './inbound';
 import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
 import { SpendPanel } from './spend';
-import { FamilyDashboard } from './family';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type LineageNode, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { FamilyDashboard, shortDid } from './family';
+import { ComposeCardPanel } from './compose-card';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -89,7 +90,7 @@ export function App(): React.JSX.Element {
   // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
   const [sessionRequired, setSessionRequired] = useState(false);
   // Which screen is showing: play surface, Contribute, Setup, Spend, or Family (the invocation dashboard).
-  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family'>('table');
+  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose'>('table');
   // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
   const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
   // Family spend governance: escalated spends awaiting the parent (the halt) + the receipts feed (observation).
@@ -99,6 +100,10 @@ export function App(): React.JSX.Element {
   const [lineage, setLineage] = useState<LineageNode[]>([]);
   const [coSigns, setCoSigns] = useState<CoSignApproval[]>([]);
   const [flow, setFlow] = useState<FlowEvent[]>([]);
+  // Local named-DID directory (Keymaster aliases) — resolves DIDs → friendly names across the Family view.
+  const [aliases, setAliases] = useState<Alias[]>([]);
+  // Registered credential types the Sovereign can issue (the Compose tab).
+  const [schemas, setSchemas] = useState<SchemaSummary[]>([]);
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
@@ -144,14 +149,17 @@ export function App(): React.JSX.Element {
     setSpendPending(sp);
     setSpendReceipts(sr);
     // Invocation dashboard (§5 watch) — best-effort on the Sovereign/Signet plane (a node without it shows empty).
-    const [lin, cos, flw] = await Promise.all([
+    const [lin, cos, flw, als] = await Promise.all([
       source.lineage().catch(() => [] as LineageNode[]),
       source.coSignPending().catch(() => [] as CoSignApproval[]),
       source.flow().catch(() => [] as FlowEvent[]),
+      source.aliases().catch(() => [] as Alias[]),
     ]);
     setLineage(lin);
     setCoSigns(cos);
     setFlow(flw);
+    setAliases(als);
+    setSchemas(await source.schemas().catch(() => [] as SchemaSummary[]));
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -493,10 +501,23 @@ export function App(): React.JSX.Element {
     },
     [refresh],
   );
-  // Family recipients = the unique holders in the lineage forest (the agents you can hand a prompt to).
+  // Issue a credential the Sovereign asserts (schema-driven). The daemon signs as the session Sovereign; refresh so the
+  // issued card shows in the vault. Returns the VC DID.
+  const issueCard = useCallback(
+    async (schemaDid: string, subjectDid: string, claims: Record<string, unknown>): Promise<string> => {
+      const did = await source.issueCard(schemaDid, subjectDid, claims);
+      await refresh();
+      return did;
+    },
+    [refresh],
+  );
+  // DID → friendly name from the local alias directory (falls back to the short DID).
+  const nameOf = (did: string): string => aliases.find((a) => a.did === did)?.name ?? shortDid(did);
+  // Who you can address = the named directory merged with the lineage holders (aliases win).
   const familyRecipients = (() => {
     const m = new Map<string, string>();
-    const walk = (ns: LineageNode[]): void => ns.forEach((n) => { m.set(n.holder, n.holderName ?? n.holder); walk(n.children); });
+    aliases.forEach((a) => m.set(a.did, a.name));
+    const walk = (ns: LineageNode[]): void => ns.forEach((n) => { if (!m.has(n.holder)) m.set(n.holder, n.holderName ?? shortDid(n.holder)); walk(n.children); });
     walk(lineage);
     return [...m].map(([did, name]) => ({ did, name }));
   })();
@@ -601,6 +622,9 @@ export function App(): React.JSX.Element {
         <button className={view === 'family' ? 'active' : ''} onClick={() => setView('family')}>
           Family{coSigns.length > 0 && <span className="halt-count">{coSigns.length}</span>}
         </button>
+        <button className={view === 'compose' ? 'active' : ''} onClick={() => setView('compose')}>
+          Compose
+        </button>
       </nav>
 
       {error && <p className="error">Warden error: {error}</p>}
@@ -623,7 +647,11 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'family' && (
-        <FamilyDashboard forest={lineage} coSigns={coSigns} flow={flow} recipients={familyRecipients} onSend={sendPrompt} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
+        <FamilyDashboard forest={lineage} coSigns={coSigns} flow={flow} recipients={familyRecipients} nameOf={nameOf} onSend={sendPrompt} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
+      )}
+
+      {view === 'compose' && (
+        <ComposeCardPanel schemas={schemas} recipients={familyRecipients} onFetchSchema={(did) => source.schema(did)} onIssue={issueCard} />
       )}
 
       {view === 'table' && (

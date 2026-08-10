@@ -183,6 +183,40 @@ type PendingCoSignFields = { kind?: string; from?: string; to?: string; toDid?: 
 // Pending kinds that represent a card-pass / disclosure co-sign (the dashboard's approve/deny surface).
 const COSIGN_KINDS = new Set(['co-sign', 'card-pass', 'card', 'disclosure', 'crosses-publication']);
 
+// ── Aliases (a local named-DID directory) + the VC composer — `SEVENFOLD-SPEC-vc-composer.md`. All 1:1 wrappers over
+// existing Keymaster/Hearthold primitives (createSchema/getSchema/listSchemas/createTemplate/issueClaim, addName/listNames);
+// the only new surface is the HTTP routes (Warden, session-scoped). LOCAL placeholder shapes until published.
+
+/** A local `name → DID` alias (Keymaster's name capability) — the backing for a friendly contact list. */
+export interface Alias {
+  name: string;
+  did: string;
+}
+
+/** A registered credential type (a schema asset the session Sovereign owns). `title` = the credential type. */
+export interface SchemaSummary {
+  schemaDid: string;
+  title: string;
+  name?: string;
+}
+/** One field of a JSON-Schema draft-07 credential schema — drives a form control. */
+export interface JsonSchemaProperty {
+  type?: string; // 'string' | 'number' | 'boolean' | 'array' | …
+  format?: string; // e.g. 'date'
+  enum?: (string | number)[];
+  title?: string;
+  description?: string;
+}
+/** A credential schema (JSON-Schema draft-07). `title` = credential type, required `type` claim, permissive. */
+export interface JsonSchema {
+  $schema?: string;
+  title?: string;
+  type?: string;
+  properties?: Record<string, JsonSchemaProperty>;
+  required?: string[];
+  additionalProperties?: boolean;
+}
+
 /**
  * The Oracle — Divination → Forge → Burn — reconciled to Hearthold's INVOCATION upgrade (`feat/invocation`,
  * 2026-08-07). `POST /api/forge` + `POST /api/present` are REMOVED; forging is now a wallet-bound
@@ -343,6 +377,18 @@ export interface DataSource {
    *  Proposed `POST /api/message/send {toDid, text}` (`HEARTHOLD-ASK-send-prompt-card.md`). The recipient may then
    *  delegate to a sub-agent — that capability hop co-signs at the Sovereign's Signet, and both surface in the flow. */
   sendPrompt(toDid: string, text: string): Promise<void>;
+  // ── Aliases (named-DID directory) + VC composer ──
+  /** The session Sovereign's local named-DID directory (`GET /api/aliases`). Degrades to `[]`. */
+  aliases(): Promise<Alias[]>;
+  /** Name a DID locally (`POST /api/alias {name, did}`) — grows the contact list as you meet the family. */
+  addAlias(name: string, did: string): Promise<void>;
+  /** The registered credential types the Sovereign can issue (`GET /api/schemas`). Degrades to `[]`. */
+  schemas(): Promise<SchemaSummary[]>;
+  /** A schema's JSON-Schema (`GET /api/schema/:did`) — drives the composer form. */
+  schema(schemaDid: string): Promise<JsonSchema>;
+  /** Issue a credential the Sovereign asserts (`POST /api/issue {schemaDid, subjectDid, claims}` → credentialDid). The
+   *  issuer is derived server-side from the session DID (never client-supplied); the daemon signs. Returns the VC DID. */
+  issueCard(schemaDid: string, subjectDid: string, claims: Record<string, unknown>): Promise<string>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
 }
@@ -659,6 +705,26 @@ export const liveSource: DataSource = {
   sendPrompt: async (toDid, text) => {
     await post<unknown>('/api/message/send', { toDid, text });
   },
+  // Aliases + VC composer — thin wrappers over the daemon's keymaster (SEVENFOLD-SPEC-vc-composer.md); degrade to [].
+  aliases: async () => {
+    try {
+      return (await get<{ aliases: Alias[] }>('/api/aliases')).aliases;
+    } catch {
+      return [];
+    }
+  },
+  addAlias: async (name, did) => {
+    await post<unknown>('/api/alias', { name, did });
+  },
+  schemas: async () => {
+    try {
+      return (await get<{ schemas: SchemaSummary[] }>('/api/schemas')).schemas;
+    } catch {
+      return [];
+    }
+  },
+  schema: async (schemaDid) => (await get<{ schema: JsonSchema }>(`/api/schema/${encodeURIComponent(schemaDid)}`)).schema,
+  issueCard: async (schemaDid, subjectDid, claims) => (await post<{ credentialDid: string }>('/api/issue', { schemaDid, subjectDid, claims })).credentialDid,
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).
