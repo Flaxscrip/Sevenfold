@@ -29,6 +29,17 @@
   --lat-unlit: #47415a;
   --lat-apex: #ff6ad5;
   --lat-edge: #3a2f4a;
+
+  /* Family Constellation (invocation watch) — SEMANTIC pulse/role colors: authority=gold,
+     message=cyan, sovereign/delegate=violet, refused/revoked=red, granted=green. These encode
+     MEANING (who acted, the verdict), so like sensitivity/veracity they live in :root and are never
+     remapped by a theme — restyled surface, invariant meaning (G-series discipline). Mid-tone hues,
+     legible on both the Hearth night-sky and the Ledger daylight surfaces. */
+  --con-gold: #cf9a3a;
+  --con-cyan: #1f9d94;
+  --con-violet: #8a6fd8;
+  --con-red: #d6504f;
+  --con-green: #3fa060;
 }
 
 body.theme-hearth {

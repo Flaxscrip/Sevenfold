@@ -29,6 +29,7 @@ import { ContributePanel } from './contribute';
 import { SetupPanel } from './setup';
 import { SpendPanel } from './spend';
 import { FamilyDashboard, shortDid } from './family';
+import { Constellation } from './constellation';
 import { ComposeCardPanel } from './compose-card';
 import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
@@ -89,8 +90,13 @@ export function App(): React.JSX.Element {
   const [loggingIn, setLoggingIn] = useState(false);
   // A require-session node returned 401 on an unauthenticated read — render a login gate, not the Table.
   const [sessionRequired, setSessionRequired] = useState(false);
-  // Which screen is showing: play surface, Contribute, Setup, Spend, or Family (the invocation dashboard).
-  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose'>('table');
+  // Which screen is showing: play surface, Contribute, Setup, Spend, Family (the invocation dashboard), or
+  // Constellation (the same watch, spatial).
+  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose' | 'constellation'>(() => {
+    // Deep-linkable initial view (`?view=family`) — handy for sharing a tab and for rendering a specific view.
+    const v = new URLSearchParams(window.location.search).get('view');
+    return (['table', 'contribute', 'setup', 'spend', 'family', 'compose', 'constellation'] as const).some((x) => x === v) ? (v as 'family') : 'table';
+  });
   // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
   const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
   // Family spend governance: escalated spends awaiting the parent (the halt) + the receipts feed (observation).
@@ -629,6 +635,9 @@ export function App(): React.JSX.Element {
         <button className={view === 'family' ? 'active' : ''} onClick={() => setView('family')}>
           Family{coSigns.length > 0 && <span className="halt-count">{coSigns.length}</span>}
         </button>
+        <button className={view === 'constellation' ? 'active' : ''} onClick={() => setView('constellation')}>
+          Constellation
+        </button>
         <button className={view === 'compose' ? 'active' : ''} onClick={() => setView('compose')}>
           Compose
         </button>
@@ -655,6 +664,10 @@ export function App(): React.JSX.Element {
 
       {view === 'family' && (
         <FamilyDashboard forest={lineage} coSigns={coSigns} flow={flow} recipients={familyRecipients} nameOf={nameOf} onSend={sendPrompt} onRevoke={revokeCapability} onDeclineCoSign={declineCoSign} />
+      )}
+
+      {view === 'constellation' && (
+        <Constellation forest={lineage} flow={flow} nameOf={nameOf} onRevoke={revokeCapability} selfDid={roster.find((r) => r.name === 'Sevenfold')?.did} />
       )}
 
       {view === 'compose' && (

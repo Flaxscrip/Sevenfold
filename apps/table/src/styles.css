@@ -94,6 +94,41 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 @keyframes lat-ignite { 0% { r: 6; filter: brightness(2.4); } 60% { r: 11; } 100% { r: 6; filter: brightness(1); } }
 @keyframes lat-blaze { 0% { filter: brightness(1); } 40% { filter: brightness(1.8) saturate(1.4); } 100% { filter: brightness(1); } }
 
+/* ── The Family Constellation (invocation watch, spatial) ───────────────────── */
+.constellation { display: flex; flex-direction: column; gap: 12px; }
+.con-head h2 { font-family: var(--font-display); font-size: 18px; letter-spacing: 0.04em; margin: 0; color: var(--ink); }
+.con-sub { font-size: 11px; color: var(--ink-dim); margin: 3px 0 0; max-width: 60ch; line-height: 1.5; }
+.con-stage { position: relative; border: 1px solid var(--deck-edge); border-radius: var(--card-radius); overflow: hidden; background: var(--card-face-bg); }
+/* Bounded height so the whole sky fits the viewport; preserveAspectRatio="meet" centres the drawing. */
+.con-sky { display: block; width: 100%; height: 64vh; min-height: 440px; max-height: 700px; }
+.con-stars circle { pointer-events: none; }
+.con-edge { stroke: var(--ink-dim); fill: none; opacity: 0.4; transition: stroke 0.3s, opacity 0.4s; cursor: pointer; }
+.con-edge:hover { opacity: 0.8; stroke: var(--con-gold); }
+.con-edge.revoked { stroke: var(--con-red); stroke-dasharray: 3 6; opacity: 0.4; }
+.con-node { cursor: pointer; }
+.con-core { fill: var(--card-bg); stroke: var(--ink-dim); stroke-width: 1.5; transition: opacity 0.3s; }
+.con-core.sov { fill: var(--con-violet); stroke: var(--con-violet); }
+.con-core.self { fill: var(--con-gold); stroke: var(--con-gold); stroke-width: 2.5; }
+.con-sov-ring { stroke: var(--con-violet); stroke-width: 1; opacity: 0.5; }
+.con-label { font-family: var(--font-display); font-size: 14px; fill: var(--ink); paint-order: stroke; stroke: var(--card-face-bg); stroke-width: 3px; pointer-events: none; }
+.con-role { font-family: var(--font-body); font-size: 9.5px; fill: var(--ink-dim); letter-spacing: 0.04em; text-transform: uppercase; pointer-events: none; }
+.con-legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 5px; background: var(--card-bg); border: 1px solid var(--deck-edge); border-radius: 10px; padding: 9px 11px; font-size: 10px; }
+.con-lrow { display: flex; align-items: center; gap: 8px; color: var(--ink-dim); }
+.con-sw { width: 20px; display: inline-block; }
+.con-sw.edge { border-top: 2px solid var(--ink-dim); height: 0; }
+.con-sw.dot { width: 9px; height: 9px; border-radius: 50%; }
+.con-sw.dot.cyan { background: var(--con-cyan); }
+.con-sw.dot.gold { background: var(--con-gold); }
+.con-sw.dot.red { background: var(--con-red); }
+.con-tip { position: fixed; pointer-events: auto; z-index: 30; background: var(--card-bg); border: 1px solid var(--deck-edge); border-radius: 10px; padding: 9px 11px; max-width: 280px; font-size: 11px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+.con-tip-n { font-family: var(--font-display); font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+.con-tip-r { color: var(--con-gold); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px; }
+.con-tip-did { font-family: ui-monospace, Menlo, monospace; font-size: 9px; color: var(--ink-dim); word-break: break-all; }
+.con-tip-meta { display: flex; gap: 9px; margin-top: 6px; color: var(--ink-dim); font-size: 10px; }
+.con-refused { color: var(--con-red); }
+.con-revoke { margin-top: 8px; color: var(--con-red); background: transparent; border: 1px solid var(--con-red); border-radius: 8px; padding: 4px 9px; cursor: pointer; font-size: 10px; }
+@media (prefers-reduced-motion: reduce) { .con-pulses { display: none; } }
+
 .card {
   width: 190px; border-radius: var(--card-radius); position: relative;
   background: var(--card-bg); border: 2px solid transparent;

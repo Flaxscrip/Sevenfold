@@ -392,8 +392,27 @@ export const mockSource: DataSource = {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.
     return () => {};
   },
-  subscribeWatch(_onTick: () => void) {
-    // No live watch stream in the mock — the flow/co-sign updates come from sendPrompt/decline directly.
-    return () => {};
+  subscribeWatch(onTick: () => void) {
+    // The mock has no real watch stream — but the Constellation should BREATHE in `dev:table`. So we
+    // synthesize a gentle A2A flow: append one real FlowEvent every few seconds and tick, driving the
+    // exact same flow-diff → pulse path the live watch uses (no demo-only rendering path). Envelope-only,
+    // like the real thing. Cleared on unsubscribe so it never leaks across mounts.
+    const script: Array<Omit<FlowEvent, 'ts'>> = [
+      { from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card-pass', governingCapabilityDid: 'did:cid:hop-seven', decision: 'granted' },
+      { from: 'did:cid:sevenfold', to: 'did:cid:warden', kind: 'invocation', governingCapabilityDid: 'did:cid:hop-seven', witnessKind: 'attestation', decision: 'granted' },
+      { from: 'did:cid:sevenfold', to: 'did:cid:hearthold', kind: 'card-pass', governingCapabilityDid: 'did:cid:hop-hh', decision: 'granted' },
+      { from: 'did:cid:hearthold', to: 'did:cid:warden', kind: 'chain-invocation', governingCapabilityDid: 'did:cid:hop-hh', witnessKind: 'location', decision: 'granted' },
+      { from: 'did:cid:guest', to: 'did:cid:warden', kind: 'invocation', witnessKind: 'book', decision: 'denied' },
+      { from: 'did:cid:aegis', to: 'did:cid:hearthold', kind: 'card-pass', governingCapabilityDid: 'did:cid:root', decision: 'granted' },
+    ];
+    let i = 0;
+    const timer = setInterval(() => {
+      const e = script[i % script.length]!; // i % length is always in range
+      i += 1;
+      flow.push({ ...e, ts: new Date().toISOString() });
+      while (flow.length > 40) flow.shift(); // keep the feed bounded
+      onTick();
+    }, 2600);
+    return () => clearInterval(timer);
   },
 };
