@@ -102,6 +102,8 @@ export function App(): React.JSX.Element {
   const [flow, setFlow] = useState<FlowEvent[]>([]);
   // Local named-DID directory (Keymaster aliases) — resolves DIDs → friendly names across the Family view.
   const [aliases, setAliases] = useState<Alias[]>([]);
+  // The family roster — warden mailbox DID → agent name (addresses, never authorizes); names the live A2A flow.
+  const [roster, setRoster] = useState<Alias[]>([]);
   // Registered credential types the Sovereign can issue (the Compose tab).
   const [schemas, setSchemas] = useState<SchemaSummary[]>([]);
 
@@ -149,16 +151,18 @@ export function App(): React.JSX.Element {
     setSpendPending(sp);
     setSpendReceipts(sr);
     // Invocation dashboard (§5 watch) — best-effort on the Sovereign/Signet plane (a node without it shows empty).
-    const [lin, cos, flw, als] = await Promise.all([
+    const [lin, cos, flw, als, rst] = await Promise.all([
       source.lineage().catch(() => [] as LineageNode[]),
       source.coSignPending().catch(() => [] as CoSignApproval[]),
       source.flow().catch(() => [] as FlowEvent[]),
       source.aliases().catch(() => [] as Alias[]),
+      source.roster().catch(() => [] as Alias[]),
     ]);
     setLineage(lin);
     setCoSigns(cos);
     setFlow(flw);
     setAliases(als);
+    setRoster(rst);
     setSchemas(await source.schemas().catch(() => [] as SchemaSummary[]));
   }, []);
 
@@ -221,6 +225,8 @@ export function App(): React.JSX.Element {
   useEffect(() => source.subscribe((e) => {
     if (REFRESH_EVENTS.has(e.type)) void refresh().catch(() => undefined);
   }), [refresh, member]);
+  // The family WATCH stream — a new flow/lineage frame re-reads the dashboard so it animates as the family talks live.
+  useEffect(() => source.subscribeWatch(() => void refresh().catch(() => undefined)), [refresh]);
 
   const confirm = useCallback(
     async (item: TriageItem, sensitivity: number) => {
@@ -511,11 +517,12 @@ export function App(): React.JSX.Element {
     },
     [refresh],
   );
-  // DID → friendly name from the local alias directory (falls back to the short DID).
-  const nameOf = (did: string): string => aliases.find((a) => a.did === did)?.name ?? shortDid(did);
-  // Who you can address = the named directory merged with the lineage holders (aliases win).
+  // DID → friendly name: local aliases first, then the family roster (warden mailbox DIDs), else the short DID.
+  const nameOf = (did: string): string => aliases.find((a) => a.did === did)?.name ?? roster.find((r) => r.did === did)?.name ?? shortDid(did);
+  // Who you can address = the named directory + the roster + the lineage holders (aliases win).
   const familyRecipients = (() => {
     const m = new Map<string, string>();
+    roster.forEach((r) => m.set(r.did, r.name));
     aliases.forEach((a) => m.set(a.did, a.name));
     const walk = (ns: LineageNode[]): void => ns.forEach((n) => { if (!m.has(n.holder)) m.set(n.holder, n.holderName ?? shortDid(n.holder)); walk(n.children); });
     walk(lineage);

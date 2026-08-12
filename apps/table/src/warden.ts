@@ -360,9 +360,12 @@ export interface DataSource {
   /** The Sovereign's delegation lineage FOREST — the watch tree (`GET :4311/api/lineage` → `{ forest }`). Roots →
    *  nested children; provenance only. Degrades to `[]` where the endpoint isn't wired. */
   lineage(): Promise<LineageNode[]>;
-  /** The family A2A message-flow — envelope-only capability exercises (`GET :4311/api/flow` → `{ flow }`). Degrades
-   *  to `[]`. Live SSE `flow` is a follow-up. */
+  /** The family A2A message-flow — envelope-only exercises + card-passes (`GET <watch>/api/flow` → `{ flow }`). Every
+   *  family message is a `card-pass` here (envelope-only, never content). Degrades to `[]`. */
   flow(): Promise<FlowEvent[]>;
+  /** The family roster — each agent's WARDEN MAILBOX DID → its name (addresses, never authorizes). Feeds the DID→name
+   *  resolver so the flow reads "Aegis → Hearthold", not raw mailbox DIDs. Degrades to the seeded known family. */
+  roster(): Promise<Alias[]>;
   /** Revoke a lineage hop by its `vcDid` — fail-closed at the next invocation, cascading to the subtree
    *  (`POST :4311/api/revoke-capability {credentialDid}`). A Sovereign act; NOT gated by the co-sign posture
    *  (revoking never grants authority, so it's safe from the Table). */
@@ -391,6 +394,9 @@ export interface DataSource {
   issueCard(schemaDid: string, subjectDid: string, claims: Record<string, unknown>): Promise<string>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
+  /** Subscribe to the WATCH's SSE stream (`<watch>/api/events`, channels `flow`/`lineage`) — fires `onTick` on each
+   *  frame so the dashboard re-reads the flow/lineage live (real-time, no poll). Returns an unsubscribe fn. */
+  subscribeWatch(onTick: () => void): () => void;
 }
 
 /**
@@ -421,6 +427,18 @@ const BASE = (import.meta.env.VITE_CONTROL_URL as string | undefined) ?? 'http:/
 // The Signet daemon (the member's second factor) — a SEPARATE origin from the Warden. Login's middle hop
 // (sign the challenge) goes here; the browser stays keyless — the Signet signs, human-gated by PIN.
 const SIGNET_BASE = (import.meta.env.VITE_SIGNET_URL as string | undefined) ?? 'http://127.0.0.1:4311';
+// The family-WATCH Sovereign — where the Wardens report the delegation forest + the A2A flow (the governor's watch
+// point). A SEPARATE origin from your own Signet: point `VITE_WATCH_URL` at the node-Sovereign watch daemon (e.g.
+// `:4361`) to see the whole family's comms, while your Signet stays yours. Defaults to the Signet.
+const WATCH_BASE = (import.meta.env.VITE_WATCH_URL as string | undefined) ?? SIGNET_BASE;
+// The parent-signed family roster maps each agent's WARDEN MAILBOX DID → its name — it ADDRESSES, never authorizes
+// (Hearthold's Q2 ruling). No live roster endpoint exists yet, so we seed the known family (AEGIS-BRIEF-seven-onboarding)
+// and degrade to it, so a live watch shows "Aegis → Hearthold", not raw mailbox DIDs.
+const FAMILY_ROSTER: Alias[] = [
+  { name: 'Aegis', did: 'did:cid:bagaaieranqhte7zgea32daaydgxacax2r63hfisphagi3vjuxpcb37inr5na' },
+  { name: 'Hearthold', did: 'did:cid:bagaaiera4n2sgp7zuah4fv76v6cojwllarwpq3kpjyekpoobg32v5pshfl6q' },
+  { name: 'Sevenfold', did: 'did:cid:bagaaieramrcuuks46ojjk23627mtalwnq5cdcjwb6yygczaklosle3bkplpq' },
+];
 // The Emissary daemons (the witnesses) — control origins the browser POSTs {kind,text[,attachment]} to; each
 // daemon holds its own key and signs, so the browser stays keyless (same split as the Signet). Contribution
 // flows through these, never a direct Warden write (the PVM witnessing model).
@@ -662,19 +680,27 @@ export const liveSource: DataSource = {
     const r = await post<ApprovalDecisionResponse>('/api/approve', { id, approve: false }, SIGNET_BASE);
     return { id: r.id, decision: r.decision === 'approved' ? 'approved' : 'declined' };
   },
-  // ── Invocation Dashboard — the §5 watch, all on the SIGNET (Sovereign) control plane ──
+  // ── Invocation Dashboard — the §5 watch. Flow + lineage read from the WATCH origin (the family-watch Sovereign);
+  //    revoke + co-signs stay on your own Signet. ──
   lineage: async () => {
     try {
-      return (await get<{ forest: LineageNode[] }>('/api/lineage', SIGNET_BASE)).forest;
+      return (await get<{ forest: LineageNode[] }>('/api/lineage', WATCH_BASE)).forest;
     } catch {
       return [];
     }
   },
   flow: async () => {
     try {
-      return (await get<{ flow: FlowEvent[] }>('/api/flow', SIGNET_BASE)).flow;
+      return (await get<{ flow: FlowEvent[] }>('/api/flow', WATCH_BASE)).flow;
     } catch {
       return [];
+    }
+  },
+  roster: async () => {
+    try {
+      return (await get<{ roster: Alias[] }>('/api/roster', WATCH_BASE)).roster;
+    } catch {
+      return FAMILY_ROSTER; // no live roster endpoint yet → the seeded known family (AEGIS-BRIEF)
     }
   },
   revokeCapability: async (credentialDid) => {
@@ -761,6 +787,44 @@ export const liveSource: DataSource = {
       }
     };
 
+    void run();
+    return () => {
+      closed = true;
+      controller.abort();
+    };
+  },
+  // The WATCH's SSE stream — another Sovereign's origin (no session header; frames are envelope-only anyway). Any
+  // real `flow`/`lineage` frame fires `onTick`, so the dashboard re-reads live — the "watch the family talk" moment.
+  subscribeWatch(onTick) {
+    const controller = new AbortController();
+    let closed = false;
+    const run = async (): Promise<void> => {
+      let backoff = 1000;
+      while (!closed) {
+        try {
+          const res = await fetch(`${WATCH_BASE}/api/events`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
+          if (!res.ok || !res.body) throw new Error(`watch events ${res.status}`);
+          backoff = 1000;
+          const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buf = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += value;
+            for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
+              const frame = buf.slice(0, i);
+              buf = buf.slice(i + 2);
+              if (/^data:/m.test(frame)) onTick(); // a real flow/lineage event (heartbeats carry no `data:`)
+            }
+          }
+        } catch {
+          if (closed) return;
+        }
+        if (closed) return;
+        await new Promise((r) => setTimeout(r, backoff));
+        backoff = Math.min(backoff * 2, 15000);
+      }
+    };
     void run();
     return () => {
       closed = true;

@@ -335,6 +335,14 @@ export const mockSource: DataSource = {
   async flow(): Promise<FlowEvent[]> {
     return [...flow].sort((a, b) => b.ts.localeCompare(a.ts));
   },
+  async roster(): Promise<Alias[]> {
+    // The family roster (warden mailbox DID → name). Mock uses the same demo DIDs as the lineage/flow.
+    return [
+      { name: 'Aegis', did: 'did:cid:aegis' },
+      { name: 'Sevenfold', did: 'did:cid:sevenfold' },
+      { name: 'Hearthold', did: 'did:cid:hearthold' },
+    ];
+  },
   async sendPrompt(toDid, text): Promise<void> {
     // The Sovereign's prompt lands as a granted flow event (you → the agent) — an encrypted MESSAGE, not a credential.
     flow.push({ from: 'did:cid:parent', to: toDid, kind: 'message', witnessKind: 'prompt', decision: 'granted', ts: new Date().toISOString() });
@@ -382,6 +390,10 @@ export const mockSource: DataSource = {
   },
   subscribe(_onEvent: (e: ControlEvent) => void) {
     // The mock drives the reveal loop through direct confirm() calls, not a live stream.
+    return () => {};
+  },
+  subscribeWatch(_onTick: () => void) {
+    // No live watch stream in the mock — the flow/co-sign updates come from sendPrompt/decline directly.
     return () => {};
   },
 };
