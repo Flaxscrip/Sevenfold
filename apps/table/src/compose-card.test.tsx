@@ -27,8 +27,17 @@ describe('ComposeCardPanel — schema-driven composer', () => {
     expect(html).not.toContain('Issue card'); // no schema selected yet → no form / issue
   });
 
-  test('with no registered schemas, says so', () => {
+  test('with no registered schemas, says so — and still offers the paste-a-DID path', () => {
     const html = renderToStaticMarkup(<ComposeCardPanel schemas={[]} recipients={[]} onFetchSchema={async () => ({})} onIssue={async () => ''} />);
     expect(html).toContain('no schemas registered');
+    expect(html).toContain('paste a schema DID'); // universal support works even with an empty picker
+  });
+
+  test('universal schema support — a paste-a-DID input to issue against ANY resolvable schema, not just the picker list', () => {
+    const html = renderToStaticMarkup(
+      <ComposeCardPanel schemas={schemas} recipients={[{ did: 'did:cid:aegis', name: 'Aegis' }]} onFetchSchema={async () => ({})} onIssue={async () => 'did:cid:vc-1'} />,
+    );
+    expect(html).toContain('paste a schema DID');
+    expect(html).toContain('Load'); // the resolve button
   });
 });

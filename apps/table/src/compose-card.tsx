@@ -49,9 +49,18 @@ export function ComposeCardPanel({
   const [claims, setClaims] = useState<Record<string, unknown>>({});
   const [subject, setSubject] = useState(recipients[0]?.did ?? '');
   const [manualSubject, setManualSubject] = useState('');
+  const [manualSchema, setManualSchema] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Universal schema support: issue against ANY resolvable schema DID, not only the ones the Warden's
+  // /api/schemas happens to list. The form is driven by the fetched JSON-Schema, so a pasted DID works
+  // exactly like a picked one — and it hardens the composer against registry-discoverability gaps.
+  const loadManualSchema = (): void => {
+    const did = manualSchema.trim();
+    if (did) void pickSchema(did);
+  };
 
   const pickSchema = async (did: string): Promise<void> => {
     setSchemaDid(did);
@@ -102,8 +111,8 @@ export function ComposeCardPanel({
       <div className="compose-card-body">
         <label className="cc-row">
           <span className="cc-row-label">Credential type</span>
-          <select value={schemaDid} onChange={(e) => void pickSchema(e.target.value)} disabled={busy}>
-            <option value="">{schemas.length === 0 ? '(no schemas registered)' : 'Choose a type…'}</option>
+          <select value={schemas.some((s) => s.schemaDid === schemaDid) ? schemaDid : ''} onChange={(e) => void pickSchema(e.target.value)} disabled={busy}>
+            <option value="">{schemas.length === 0 ? '(no schemas registered — paste a DID below)' : 'Choose a type…'}</option>
             {schemas.map((s) => (
               <option key={s.schemaDid} value={s.schemaDid}>
                 {s.title}
@@ -111,6 +120,31 @@ export function ComposeCardPanel({
             ))}
           </select>
         </label>
+
+        {/* Universal schema support — issue against any resolvable schema DID, even one not in the picker. */}
+        <div className="cc-manual-schema">
+          <input
+            placeholder="…or paste a schema DID (did:cid:…) — issue against any resolvable schema"
+            value={manualSchema}
+            onChange={(e) => setManualSchema(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                loadManualSchema();
+              }
+            }}
+            disabled={busy}
+          />
+          <button type="button" className="cc-load" onClick={loadManualSchema} disabled={busy || !manualSchema.trim()}>
+            Load →
+          </button>
+        </div>
+        {schema && (
+          <div className="cc-loaded">
+            Loaded <b>{schema.title ?? schemaDid}</b>
+            {!schemas.some((s) => s.schemaDid === schemaDid) && <span className="cc-loaded-did" title={schemaDid}> · {schemaDid.length > 30 ? `${schemaDid.slice(0, 18)}…${schemaDid.slice(-6)}` : schemaDid}</span>}
+          </div>
+        )}
 
         {schema && (
           <>

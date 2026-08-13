@@ -396,6 +396,13 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .issue-btn { border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 16px; padding: 6px 16px; cursor: pointer; font-size: 12.5px; }
 .issue-btn:disabled { opacity: 0.5; cursor: default; }
 .cc-hint { font-size: 11px; color: var(--ink-dim); }
+.cc-manual-schema { display: flex; gap: 6px; margin-top: 6px; }
+.cc-manual-schema input { flex: 1; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 8px; padding: 6px 9px; font-size: 12px; }
+.cc-load { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 12px; }
+.cc-load:disabled { opacity: 0.4; cursor: default; }
+.cc-loaded { margin-top: 7px; font-size: 11px; color: var(--ink-dim); }
+.cc-loaded b { color: var(--ink); }
+.cc-loaded-did { font-family: ui-monospace, Menlo, monospace; }
 .cc-result { font-size: 12.5px; color: var(--scope-shared); line-height: 1.5; }
 .cc-result code { font-family: ui-monospace, Menlo, monospace; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 6px; border-radius: 5px; }
 /* Demo (unsigned) issuance — warn colour so a placeholder is never mistaken for a real credential. */
