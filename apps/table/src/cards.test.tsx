@@ -78,3 +78,25 @@ describe('Card — image face rendering', () => {
     expect(html).not.toContain('face-asset');
   });
 });
+
+describe('Card — rich asset content (image / file / data)', () => {
+  test('a file asset (application/pdf) renders a file card with an open/download link, not garbled bytes', () => {
+    const face: CardFace = { artefactId: 'f', granted: true, face: btoa('%PDF-1.4 ...'), mimeType: 'application/pdf', sensitivity: 1, sensitivityName: 'LOW' };
+    const html = renderToStaticMarkup(<Card item={item('f', 1, 'LOW')} face={face} />);
+    expect(html).toContain('face face-file');
+    expect(html).toContain('>PDF<'); // the type
+    expect(html).toContain('download="card.pdf"'); // the open/save affordance carries the bytes
+    expect(html).not.toContain('face-content'); // not decoded as text
+  });
+
+  test('a structured-data asset (application/json) renders its fields, not raw JSON', () => {
+    const data = { device: 'Pixel 9', posture: 'attested' };
+    const face: CardFace = { artefactId: 'g', granted: true, face: btoa(JSON.stringify(data)), mimeType: 'application/json', sensitivity: 0, sensitivityName: 'PUBLIC' };
+    const html = renderToStaticMarkup(<Card item={item('g', 0, 'PUBLIC')} face={face} />);
+    expect(html).toContain('face face-data');
+    expect(html).toContain('>device<'); // a key
+    expect(html).toContain('>attested<'); // a value
+    expect(html).not.toContain('{&quot;device'); // never the raw JSON blob
+    expect(html).not.toContain('face-asset'); // it's data, not an image ref
+  });
+});

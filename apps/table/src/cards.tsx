@@ -87,8 +87,47 @@ function AssetImageTile({ assetRef }: { assetRef: ImageAssetRef }): React.JSX.El
   );
 }
 
+// A binary asset the Warden served as bytes (a document, not text or an image) — render a file card with
+// an open/download affordance rather than dumping bytes. `application/json` is data (below), not a file.
+function isFileMime(mimeType: string): boolean {
+  return mimeType.startsWith('application/') && mimeType !== 'application/json';
+}
+
+function FileFace({ face }: { face: CardFace & { granted: true } }): React.JSX.Element {
+  const ext = face.mimeType.split('/').pop()?.split('+')[0]?.toUpperCase() ?? 'FILE';
+  return (
+    <div className="face face-file" title={face.mimeType}>
+      <span className="file-glyph" aria-hidden="true">
+        ▤
+      </span>
+      <span className="file-kind">{ext}</span>
+      {/* the Warden served the (decrypted) bytes in the face — open/save locally, never re-uploaded */}
+      <a className="file-open" href={`data:${face.mimeType};base64,${face.face}`} download={`card.${ext.toLowerCase()}`}>
+        Open ↗
+      </a>
+    </div>
+  );
+}
+
+// A structured-data asset (`application/json`) the Warden served — render the fields, not raw JSON.
+function DataFace({ data }: { data: Record<string, unknown> }): React.JSX.Element {
+  const entries = Object.entries(data);
+  return (
+    <div className="face face-data">
+      {entries.slice(0, 6).map(([k, v]) => (
+        <div className="data-row" key={k}>
+          <span className="data-key">{k}</span>
+          <span className="data-val">{v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
+        </div>
+      ))}
+      {entries.length > 6 && <div className="data-more">+{entries.length - 6} more</div>}
+    </div>
+  );
+}
+
 function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JSX.Element {
-  // Faces arrive base64. Images render as a data URI; anything else decodes to text for display.
+  // The Warden serves the card's real asset content (decrypted through decideRelease()); render it by type.
+  // Images → the picture; binary documents → a file card; structured data → its fields; else → text.
   if (face.mimeType.startsWith('image/')) {
     return (
       <div className="face">
@@ -96,6 +135,8 @@ function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JS
       </div>
     );
   }
+  if (isFileMime(face.mimeType)) return <FileFace face={face} />;
+
   let text: string;
   try {
     // Faces are UTF-8 bytes, base64-encoded — decode base64 → bytes → UTF-8 (atob alone is Latin-1
@@ -105,9 +146,18 @@ function GrantedFace({ face }: { face: CardFace & { granted: true } }): React.JS
   } catch {
     text = '(unreadable face)';
   }
-  // An image-asset face is a reference, not renderable bytes — show an image tile, never the raw JSON.
+  // A legacy image-asset face is a REFERENCE, not renderable bytes — show an image tile, never the raw JSON.
   const assetRef = parseImageAssetRef(text);
   if (assetRef) return <AssetImageTile assetRef={assetRef} />;
+  // A structured-data asset → render its fields.
+  if (face.mimeType === 'application/json') {
+    try {
+      const data = JSON.parse(text) as unknown;
+      if (data !== null && typeof data === 'object' && !Array.isArray(data)) return <DataFace data={data as Record<string, unknown>} />;
+    } catch {
+      // not parseable — fall through to text
+    }
+  }
   return (
     <div className="face">
       <div className="face-content">{text}</div>

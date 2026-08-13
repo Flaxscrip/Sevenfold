@@ -60,15 +60,27 @@ const vault: VaultItem[] = [
   { id: 'art-loc-cafe', kind: 'location', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-07-07T12:40:00Z' },
   { id: 'art-loc-home', kind: 'location', sensitivity: 2, sensitivityName: 'MEDIUM', observedAt: '2026-07-01T08:05:00Z' },
   { id: 'art-web-private', kind: 'browsing', sensitivity: 4, sensitivityName: 'SEALED', observedAt: '2026-07-08T07:30:00Z' },
-  // An image lives as a Keymaster asset; its granted face carries a *reference* (asset DID + mediaType), not
-  // the bytes — the keyless browser can't resolve the asset (decision #4). The Table renders a titled image
-  // tile until the Warden serves bytes; see getCardFace below and `HEARTHOLD-ASK-image-face-bytes.md`.
+  // Rich-content cards, each backed by a Keymaster ASSET the Warden serves (decrypted) as real bytes in the
+  // face: an image (the picture), a document (a file card), and structured data (its fields rendered).
   { id: 'art-img-sunset', kind: 'image', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-02T17:30:00Z' },
+  { id: 'art-doc-brief', kind: 'document', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-08-03T09:15:00Z' },
+  { id: 'art-data-device', kind: 'record', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-04T11:00:00Z' },
 ];
 
-// The asset-reference a granted image face carries today (mimeType non-image; face bytes = this JSON).
-const IMAGE_ASSET_REF: Record<string, { assetDid: string; mediaType: string }> = {
-  'art-img-sunset': { assetDid: 'did:cid:bagaaieraosgvc3ivtzjdrytjonrnsm4mnrtw7jbtlr7kqbpzadohlazbdtga', mediaType: 'image/png' },
+// The real asset bytes the Warden serves in a granted face (base64), keyed by artefact. This is what the LIVE
+// Warden emits once it serves asset bytes (`HEARTHOLD-ASK-image-face-bytes.md`, generalised to file/json) —
+// the mock stands in with genuine content so rich-content cards render for real: an image, a PDF, a data blob.
+const SUNSET_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAFAAAAAyCAIAAABET8urAAABF0lEQVR42uXC7UZDAQDH4d/1JBNJJpFktdVaL2vWWm1rnVbrtNapdbbW1spUmqmMERERERER6UNERERERESkD9EldCH/x8Nf3SWV31q3VH4OeqTyveeWylfVI5XPSp9UPna8Unnf6pfKW9knldfNAam8lIak8lwYlspT3i+Vx9yIVB7sgFTuM0Gp3FmjUrlNh6RykxqTyrUZlspVckIql4mIVC6MqFTO4zGpnMUmpXIamZLKSdiQynFoWipHwYRUDgMzUqn7k1KpDc5JZd9nSqXqnZfKbm9KKtvutFTKrkWpbHRZUil2Lkkl37EsFbt9RSqZNlsqljMrlYXWnFTMllWpzDavScVoKkgl7ihKJdq4LpXxhpLUf8QWC3s2N4R4AAAAAElFTkSuQmCC';
+const BRIEF_PDF =
+  'JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTIwXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggNTIgPj4Kc3RyZWFtCkJUIC9GMSAxNiBUZiA0MCA2MCBUZCAoU2V2ZW5mb2xkIC0gYXNzZXQgZGVtbykgVGogRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDMxMSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQxMwolJUVPRg==';
+const ASSET_FACE: Record<string, { face: string; mimeType: string }> = {
+  'art-img-sunset': { face: SUNSET_PNG, mimeType: 'image/png' },
+  'art-doc-brief': { face: BRIEF_PDF, mimeType: 'application/pdf' },
+  'art-data-device': {
+    face: b64utf8(JSON.stringify({ device: 'Pixel 9 Pro', os: 'Android 15', enrolled: '2026-07-30', posture: 'attested', keyLevel: 'StrongBox' })),
+    mimeType: 'application/json',
+  },
 };
 
 // Cards passed from other Sovereigns' nodes — pending-inbound, born obsidian until accept. One verified
@@ -203,10 +215,10 @@ export const mockSource: DataSource = {
       if (!item) throw new Error(`unknown artefact ${artefactId}`); // ApiError analog → obsidian
       const common = { artefactId, sensitivity: item.sensitivity, sensitivityName: item.sensitivityName };
       if (item.sensitivity <= (tier ?? 1)) {
-        // An image face is the asset reference (mimeType non-image) — the Table renders a titled tile, never
-        // raw JSON, and a real thumbnail once the Warden serves image bytes (mimeType image/*).
-        const assetRef = IMAGE_ASSET_REF[artefactId];
-        if (assetRef) return { ...common, granted: true, face: b64utf8(JSON.stringify(assetRef)), mimeType: 'application/json' };
+        // A rich-content card serves its real asset bytes (image / file / structured data) — the Warden
+        // decrypts and hands them over through decideRelease(); the Card renders by mimeType.
+        const asset = ASSET_FACE[artefactId];
+        if (asset) return { ...common, granted: true, face: asset.face, mimeType: asset.mimeType };
         const text = FACE_TEXT[artefactId] ?? `${item.kind} · ${item.observedAt.slice(0, 10)}`;
         return { ...common, granted: true, face: b64utf8(text), mimeType: 'text/plain' };
       }
