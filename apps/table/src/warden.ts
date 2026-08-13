@@ -52,9 +52,14 @@ import type {
   LoginSignResponse,
   WhoamiResponse,
   LogoutResponse,
+  KbView,
+  KbListView,
 } from '@hearthold/control-types';
 // Value import — the session header is a runtime const, not a type.
 import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
+
+// Re-export the KB/Sphere view shape so the Spheres UI imports it from one place (the Warden seam).
+export type { KbView } from '@hearthold/control-types';
 
 export type { CardFace, TriageItem, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse, DelegationRecord, ReceiptRecord, EmissaryStatus } from '@hearthold/control-types';
 
@@ -410,6 +415,10 @@ export interface DataSource {
   /** Revoke a credential the Sovereign issued (`POST /api/revoke {credentialDid}`) — keymaster `revokeCredential`,
    *  fail-closed at the next verify. NOT `revokeCapability` (that cuts a delegation hop); this retires a minted card. */
   revokeIssued(credentialDid: string): Promise<void>;
+  /** The KB Spaces (Spheres) this Warden holds (`GET /api/kb` → `{ kbs: KbView[] }`) — which spheres exist + who's
+   *  in them (readers/writers). The shared-vs-private distinction is per-item on `VaultItem.scope` in the snapshot,
+   *  NOT here. Degrades to `[]`. The viewer-scoped spread comes from `snapshot()` (already filtered server-side). */
+  kbSpaces(): Promise<KbView[]>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
   /** Subscribe to the WATCH's SSE stream (`<watch>/api/events`, channels `flow`/`lineage`) — fires `onTick` on each
@@ -787,6 +796,13 @@ export const liveSource: DataSource = {
     }
   },
   revokeIssued: (credentialDid) => post<unknown>('/api/revoke', { credentialDid }).then(() => undefined),
+  kbSpaces: async () => {
+    try {
+      return (await get<KbListView>('/api/kb')).kbs;
+    } catch {
+      return []; // no spheres / endpoint pending — degrade to empty (same additive pattern)
+    }
+  },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).

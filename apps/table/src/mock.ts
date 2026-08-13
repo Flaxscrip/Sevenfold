@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, KbView, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -55,16 +55,18 @@ const FACE_TEXT: Record<string, string> = {
 // shows, at a glance: revealed PUBLIC/LOW faces, a tier-gated MEDIUM (obsidian face at STANDING), and
 // a SEALED card that shows only its seal (G1).
 const vault: VaultItem[] = [
-  { id: 'art-book-hhgg', kind: 'document', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-07-06T18:20:00Z' },
-  { id: 'art-book-dune', kind: 'document', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-07-06T18:22:00Z' },
-  { id: 'art-loc-cafe', kind: 'location', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-07-07T12:40:00Z' },
-  { id: 'art-loc-home', kind: 'location', sensitivity: 2, sensitivityName: 'MEDIUM', observedAt: '2026-07-01T08:05:00Z' },
-  { id: 'art-web-private', kind: 'browsing', sensitivity: 4, sensitivityName: 'SEALED', observedAt: '2026-07-08T07:30:00Z' },
+  // scope tags the partition of origin (shared household pool vs the member's private partition). The LIVE
+  // snapshot carries this per item, already filtered to the viewer's visible set; absent = unscoped-legacy.
+  { id: 'art-book-hhgg', kind: 'document', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-07-06T18:20:00Z', scope: 'shared' },
+  { id: 'art-book-dune', kind: 'document', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-07-06T18:22:00Z', scope: 'shared' },
+  { id: 'art-loc-cafe', kind: 'location', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-07-07T12:40:00Z', scope: 'private' },
+  { id: 'art-loc-home', kind: 'location', sensitivity: 2, sensitivityName: 'MEDIUM', observedAt: '2026-07-01T08:05:00Z', scope: 'private' },
+  { id: 'art-web-private', kind: 'browsing', sensitivity: 4, sensitivityName: 'SEALED', observedAt: '2026-07-08T07:30:00Z', scope: 'private' },
   // Rich-content cards, each backed by a Keymaster ASSET the Warden serves (decrypted) as real bytes in the
   // face: an image (the picture), a document (a file card), and structured data (its fields rendered).
-  { id: 'art-img-sunset', kind: 'image', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-02T17:30:00Z' },
-  { id: 'art-doc-brief', kind: 'document', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-08-03T09:15:00Z' },
-  { id: 'art-data-device', kind: 'record', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-04T11:00:00Z' },
+  { id: 'art-img-sunset', kind: 'image', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-02T17:30:00Z', scope: 'shared' },
+  { id: 'art-doc-brief', kind: 'document', sensitivity: 1, sensitivityName: 'LOW', observedAt: '2026-08-03T09:15:00Z', scope: 'shared' },
+  { id: 'art-data-device', kind: 'record', sensitivity: 0, sensitivityName: 'PUBLIC', observedAt: '2026-08-04T11:00:00Z', scope: 'private' },
 ];
 
 // The real asset bytes the Warden serves in a granted face (base64), keyed by artefact. This is what the LIVE
@@ -172,6 +174,30 @@ const SCHEMAS: { summary: SchemaSummary; schema: JsonSchema }[] = [
   },
 ];
 
+// KB Spaces (Spheres) the Warden holds — DTO-shaped like the live GET /api/kb (KbView[]), with real family
+// members as readers/writers. The shared-vs-private distinction is per-ITEM on VaultItem.scope (above), NOT
+// here — a KbView describes the SPACE + its membership. Group DIDs are demo: (the mock can't mint real groups).
+const kbSpaces: KbView[] = [
+  {
+    kbId: 'household',
+    readGroup: 'demo:group:household-read',
+    writeGroup: 'demo:group:household-write',
+    readers: [HUMAN, AEGIS, SEVENFOLD, HEARTHOLD],
+    writers: [SEVENFOLD, HUMAN],
+    policy: { read: 'factor1', write: 'factor2' },
+    governed: true,
+  },
+  {
+    kbId: 'book-club',
+    readGroup: 'demo:group:bookclub-read',
+    writeGroup: 'demo:group:bookclub-write',
+    readers: [SEVENFOLD, AEGIS],
+    writers: [SEVENFOLD],
+    policy: { read: 'factor1', write: 'factor1' },
+    governed: false,
+  },
+];
+
 // The "issued by me" ledger — credentials the Sovereign has minted (mock: a couple of seed cards + whatever
 // the composer issues this session). Revoking one flips `revoked` (fail-closed at the next verify).
 const issuedCards: IssuedCard[] = [
@@ -198,6 +224,7 @@ export const mockSource: DataSource = {
     return {
       status: {
         identity: { role: 'warden', name: 'hearthold-warden', did: SEVENFOLD },
+        sessionDid: SEVENFOLD, // whose view this is — the authenticated member (labels the Sphere view)
         nodeUrl: 'http://flaxlap.local:4222',
         dataFolder: '~/.hearthold/warden',
         classifier: 'quarantine',
@@ -427,6 +454,9 @@ export const mockSource: DataSource = {
   async revokeIssued(credentialDid): Promise<void> {
     const c = issuedCards.find((x) => x.credentialDid === credentialDid);
     if (c) c.revoked = true; // fail-closed at the next verify
+  },
+  async kbSpaces(): Promise<KbView[]> {
+    return kbSpaces.map((k) => ({ ...k, readers: [...k.readers], writers: [...k.writers] }));
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

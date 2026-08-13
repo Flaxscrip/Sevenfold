@@ -30,9 +30,10 @@ import { SetupPanel } from './setup';
 import { SpendPanel } from './spend';
 import { FamilyDashboard, shortDid } from './family';
 import { Constellation } from './constellation';
+import { SpheresView } from './spheres';
 import { ComposeCardPanel } from './compose-card';
 import { IssuedLedger } from './issued';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type IssuedCard, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type IssuedCard, type KbView, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -72,6 +73,8 @@ export function App(): React.JSX.Element {
   const [issuedMarks, setIssuedMarks] = useState<Record<string, MarkClaimResult>>({});
   // The "issued by me" ledger — credentials the Sovereign has minted (mint → hold → pass → revoke).
   const [issued, setIssued] = useState<IssuedCard[]>([]);
+  // KB Spaces (Spheres) — which knowledge partitions exist + who's in them (the scoped spread comes from the snapshot).
+  const [kbSpaces, setKbSpaces] = useState<KbView[]>([]);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   // Cards with a step-up reveal in flight (the member is approving on their Signet).
   const [revealing, setRevealing] = useState<Set<string>>(new Set());
@@ -95,10 +98,10 @@ export function App(): React.JSX.Element {
   const [sessionRequired, setSessionRequired] = useState(false);
   // Which screen is showing: play surface, Contribute, Setup, Spend, Family (the invocation dashboard), or
   // Constellation (the same watch, spatial).
-  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose' | 'constellation'>(() => {
+  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose' | 'constellation' | 'spheres'>(() => {
     // Deep-linkable initial view (`?view=family`) — handy for sharing a tab and for rendering a specific view.
     const v = new URLSearchParams(window.location.search).get('view');
-    return (['table', 'contribute', 'setup', 'spend', 'family', 'compose', 'constellation'] as const).some((x) => x === v) ? (v as 'family') : 'table';
+    return (['table', 'contribute', 'setup', 'spend', 'family', 'compose', 'constellation', 'spheres'] as const).some((x) => x === v) ? (v as 'family') : 'table';
   });
   // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
   const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
@@ -174,6 +177,7 @@ export function App(): React.JSX.Element {
     setRoster(rst);
     setSchemas(await source.schemas().catch(() => [] as SchemaSummary[]));
     setIssued(await source.issued().catch(() => [] as IssuedCard[]));
+    setKbSpaces(await source.kbSpaces().catch(() => [] as KbView[]));
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -654,6 +658,9 @@ export function App(): React.JSX.Element {
         <button className={view === 'constellation' ? 'active' : ''} onClick={() => setView('constellation')}>
           Constellation
         </button>
+        <button className={view === 'spheres' ? 'active' : ''} onClick={() => setView('spheres')}>
+          Spheres
+        </button>
         <button className={view === 'compose' ? 'active' : ''} onClick={() => setView('compose')}>
           Compose
         </button>
@@ -684,6 +691,10 @@ export function App(): React.JSX.Element {
 
       {view === 'constellation' && (
         <Constellation forest={lineage} flow={flow} nameOf={nameOf} onRevoke={revokeCapability} selfDid={roster.find((r) => r.name === 'Sevenfold')?.did} />
+      )}
+
+      {view === 'spheres' && (
+        <SpheresView spaces={kbSpaces} vault={snapshot?.vault ?? []} faces={faces} sessionDid={snapshot?.status.sessionDid ?? null} nameOf={nameOf} />
       )}
 
       {view === 'compose' && (
