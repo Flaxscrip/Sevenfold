@@ -79,12 +79,10 @@ export function ComposeCardPanel({
     setError(null);
     setResult(null);
     try {
-      // The `type` claim is the credential's identity. By convention it's the schema title, and the form
-      // never asks for it — but the live Warden's /api/issue VALIDATES it as a required claim, so we
-      // inject it here when the schema requires it. (Ideally the daemon derives `type` from the schema
-      // server-side; until it does, sending it keeps the composer working against the strict endpoint.)
-      const claimsToIssue = requiredSet.has('type') && schema?.title ? { type: schema.title, ...claims } : claims;
-      setResult(await onIssue(schemaDid, subjectDid, claimsToIssue));
+      // The `type` claim is the credential's identity — the Warden's /api/issue now DERIVES it from the
+      // schema (schema.title / const) server-side and validates only the other required fields, so the
+      // composer sends user fields only and never forges `type` (Aegis, 2026-08-13).
+      setResult(await onIssue(schemaDid, subjectDid, claims));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
