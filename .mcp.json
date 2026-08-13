@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "sevenfold-family": {
+      "command": "/Users/flaxscrip/hearthold/deploy/node/operator/aegis-mcp",
+      "args": ["identities/agents/sevenfold/warden/wallet.json"],
+      "env": {
+        "AEGIS_MCP_RW": "1",
+        "AEGIS_MCP_WARDEN_URL": "http://sevenfold-agent-warden:4310"
+      }
+    }
+  }
+}

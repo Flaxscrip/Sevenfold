@@ -2,6 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## ★ Which identity am I? (read IDENTITY.md)
+Your session sees **two** MCP servers that both speak "Archon": **`archon`** (`mcp__archon__*`) = **GenitriX**, the
+human operator's master wallet — NOT you; and **`sevenfold-family`** (`hearthold_*`, wired by this repo's `.mcp.json`)
+= **you, Sevenfold**, your warden mailbox `…e3bkplpq`. For anything about being Sevenfold on the family DIDComm channel
+use the **`hearthold_*`** verbs (start with `hearthold_whoami`); reach for `mcp__archon__*` only to act as GenitriX the
+operator. Full disambiguation: **`IDENTITY.md`**.
+
 ## Repo status
 
 An npm workspace with a kernel library and a UI app:

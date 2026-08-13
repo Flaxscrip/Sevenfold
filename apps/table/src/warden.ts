@@ -387,7 +387,7 @@ export interface DataSource {
   addAlias(name: string, did: string): Promise<void>;
   /** The registered credential types the Sovereign can issue (`GET /api/schemas`). Degrades to `[]`. */
   schemas(): Promise<SchemaSummary[]>;
-  /** A schema's JSON-Schema (`GET /api/schema/:did`) — drives the composer form. */
+  /** A schema's JSON-Schema (`GET /api/schema?did=<did>`) — drives the composer form. */
   schema(schemaDid: string): Promise<JsonSchema>;
   /** Issue a credential the Sovereign asserts (`POST /api/issue {schemaDid, subjectDid, claims}` → credentialDid). The
    *  issuer is derived server-side from the session DID (never client-supplied); the daemon signs. Returns the VC DID. */
@@ -716,7 +716,7 @@ export const liveSource: DataSource = {
         id: p.id,
         from: p.from ?? p.requester,
         to: p.to ?? p.toDid ?? '',
-        kind: p.kind === 'invocation' ? 'invocation' : p.kind === 'message' ? 'message' : 'card',
+        kind: ((k) => (k === 'invocation' ? 'invocation' : k === 'message' ? 'message' : 'card'))(String((p as PendingCoSignFields).kind ?? '')),
         readable: p.readable ?? false,
         ...(p.capabilityDid ? { capabilityDid: p.capabilityDid } : {}),
         ...(p.summary ?? p.claim ? { summary: p.summary ?? p.claim } : {}),
@@ -744,12 +744,22 @@ export const liveSource: DataSource = {
   },
   schemas: async () => {
     try {
-      return (await get<{ schemas: SchemaSummary[] }>('/api/schemas')).schemas;
+      // `GET /api/schemas` returns bare DIDs (`{schemas:[did…]}`); hydrate each into a SchemaSummary by
+      // reading its JSON-Schema `title` (the composer's type picker labels by title). N+1 but tiny (≈4).
+      const { schemas: dids } = await get<{ schemas: string[] }>('/api/schemas');
+      return await Promise.all(
+        dids.map(async (schemaDid) => {
+          const { schema } = await get<{ schema: JsonSchema }>(`/api/schema?did=${encodeURIComponent(schemaDid)}`);
+          const title = schema.title ?? schemaDid;
+          return { schemaDid, title, name: title } satisfies SchemaSummary;
+        }),
+      );
     } catch {
       return [];
     }
   },
-  schema: async (schemaDid) => (await get<{ schema: JsonSchema }>(`/api/schema/${encodeURIComponent(schemaDid)}`)).schema,
+  // `GET /api/schema?did=<did>` — query arg, NOT a path segment (the Warden uses an exact-path router).
+  schema: async (schemaDid) => (await get<{ schema: JsonSchema }>(`/api/schema?did=${encodeURIComponent(schemaDid)}`)).schema,
   issueCard: async (schemaDid, subjectDid, claims) => (await post<{ credentialDid: string }>('/api/issue', { schemaDid, subjectDid, claims })).credentialDid,
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold

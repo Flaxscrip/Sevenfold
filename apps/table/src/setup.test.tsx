@@ -35,7 +35,7 @@ describe('SetupPanel — per-path Emissary authorization', () => {
 
   test('a path whose daemon is not reachable says so (Aegis provisions it)', () => {
     const p = paths();
-    p[1] = { ...p[1], status: null }; // image daemon down
+    p[1] = { ...p[1]!, status: null }; // image daemon down
     const html = renderToStaticMarkup(<SetupPanel emissaries={p} delegations={[]} onAuthorize={async () => {}} />);
     expect(html).toContain('not reachable');
   });
