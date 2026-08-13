@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, JsonSchema, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -158,6 +158,13 @@ const SCHEMAS: { summary: SchemaSummary; schema: JsonSchema }[] = [
     summary: { schemaDid: 'demo:schema:ticket', title: 'Access Ticket', name: 'ticket' },
     schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Access Ticket', type: 'object', additionalProperties: true, required: ['type', 'resource'], properties: { type: { type: 'string' }, resource: { type: 'string', title: 'Resource' }, tier: { type: 'string', enum: ['bronze', 'silver', 'gold'], title: 'Tier' }, transferable: { type: 'boolean', title: 'Transferable?' } } },
   },
+];
+
+// The "issued by me" ledger — credentials the Sovereign has minted (mock: a couple of seed cards + whatever
+// the composer issues this session). Revoking one flips `revoked` (fail-closed at the next verify).
+const issuedCards: IssuedCard[] = [
+  { credentialDid: 'demo:unsigned-endorsement:seed-1', schemaDid: 'demo:schema:endorsement', type: 'Endorsement', subjectDid: HEARTHOLD, subjectName: 'Hearthold', issuedAt: '2026-08-11T14:00:00Z' },
+  { credentialDid: 'demo:unsigned-membership:seed-2', schemaDid: 'demo:schema:membership', type: 'Membership', subjectDid: AEGIS, subjectName: 'Aegis', issuedAt: '2026-08-10T09:30:00Z', revoked: true },
 ];
 
 // Revoke a node by vcDid AND cascade to its whole subtree (fail-closed) — mirrors verifyAttenuationChain.
@@ -391,12 +398,23 @@ export const mockSource: DataSource = {
     if (!s) throw new Error(`unknown schema: ${schemaDid}`);
     return JSON.parse(JSON.stringify(s.schema)) as JsonSchema;
   },
-  async issueCard(_schemaDid, _subjectDid, _claims): Promise<string> {
+  async issueCard(schemaDid, subjectDid, claims): Promise<string> {
     // The mock CANNOT keymaster-sign — issuance is a Warden operation (POST /api/issue binds + issues as
     // the session Sovereign; the browser is keyless). So we return an obviously-DEMO placeholder, never a
     // real-looking `did:cid:vc-…` that could be mistaken for a signed credential. The composer labels this
     // as unsigned when `live` is false. (Live path → a genuine content-addressed, secp256k1-signed DID.)
-    return `demo:unsigned-credential:${Date.now()}`;
+    const credentialDid = `demo:unsigned-credential:${Date.now()}`;
+    const type = typeof claims.type === 'string' ? claims.type : SCHEMAS.find((s) => s.summary.schemaDid === schemaDid)?.summary.title;
+    // Record it in the issued ledger (mint → the "issued by me" view; revocable there).
+    issuedCards.unshift({ credentialDid, schemaDid, ...(type ? { type } : {}), subjectDid, subjectName: aliases.find((a) => a.did === subjectDid)?.name, issuedAt: new Date().toISOString() });
+    return credentialDid;
+  },
+  async issued(): Promise<IssuedCard[]> {
+    return issuedCards.map((c) => ({ ...c }));
+  },
+  async revokeIssued(credentialDid): Promise<void> {
+    const c = issuedCards.find((x) => x.credentialDid === credentialDid);
+    if (c) c.revoked = true; // fail-closed at the next verify
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);

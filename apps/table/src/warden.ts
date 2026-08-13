@@ -199,6 +199,19 @@ export interface SchemaSummary {
   title: string;
   name?: string;
 }
+
+/** A credential the Sovereign has ISSUED — the "issued by me" ledger (`GET /api/issued`). Completes the card
+ *  lifecycle (mint → hold → pass → **revoke**): each row can be revoked (`POST /api/revoke`), fail-closed at
+ *  the next verification. `type` is the credential type (schema-derived); `revoked` reflects the current state. */
+export interface IssuedCard {
+  credentialDid: string;
+  schemaDid: string;
+  type?: string;
+  subjectDid: string;
+  subjectName?: string;
+  issuedAt: string;
+  revoked?: boolean;
+}
 /** One field of a JSON-Schema draft-07 credential schema — drives a form control. */
 export interface JsonSchemaProperty {
   type?: string; // 'string' | 'number' | 'boolean' | 'array' | …
@@ -392,6 +405,11 @@ export interface DataSource {
   /** Issue a credential the Sovereign asserts (`POST /api/issue {schemaDid, subjectDid, claims}` → credentialDid). The
    *  issuer is derived server-side from the session DID (never client-supplied); the daemon signs. Returns the VC DID. */
   issueCard(schemaDid: string, subjectDid: string, claims: Record<string, unknown>): Promise<string>;
+  /** The credentials the Sovereign has issued — the "issued by me" ledger (`GET /api/issued`). Degrades to `[]`. */
+  issued(): Promise<IssuedCard[]>;
+  /** Revoke a credential the Sovereign issued (`POST /api/revoke {credentialDid}`) — keymaster `revokeCredential`,
+   *  fail-closed at the next verify. NOT `revokeCapability` (that cuts a delegation hop); this retires a minted card. */
+  revokeIssued(credentialDid: string): Promise<void>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
   /** Subscribe to the WATCH's SSE stream (`<watch>/api/events`, channels `flow`/`lineage`) — fires `onTick` on each
@@ -761,6 +779,14 @@ export const liveSource: DataSource = {
   // `GET /api/schema?did=<did>` — query arg, NOT a path segment (the Warden uses an exact-path router).
   schema: async (schemaDid) => (await get<{ schema: JsonSchema }>(`/api/schema?did=${encodeURIComponent(schemaDid)}`)).schema,
   issueCard: async (schemaDid, subjectDid, claims) => (await post<{ credentialDid: string }>('/api/issue', { schemaDid, subjectDid, claims })).credentialDid,
+  issued: async () => {
+    try {
+      return (await get<{ issued: IssuedCard[] }>('/api/issued')).issued;
+    } catch {
+      return []; // endpoint pending (Hearthold) — degrade to empty, same as the other additive surfaces
+    }
+  },
+  revokeIssued: (credentialDid) => post<unknown>('/api/revoke', { credentialDid }).then(() => undefined),
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold
   // L1-7). The token rides a HEADER, never the URL (a token in the URL leaks into logs/history/Referer).

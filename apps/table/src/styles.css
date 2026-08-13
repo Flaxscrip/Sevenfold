@@ -396,6 +396,22 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .issue-btn { border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 16px; padding: 6px 16px; cursor: pointer; font-size: 12.5px; }
 .issue-btn:disabled { opacity: 0.5; cursor: default; }
 .cc-hint { font-size: 11px; color: var(--ink-dim); }
+/* ── The Issued Ledger (credential lifecycle — cards you've issued) ─────────── */
+.issued-ledger { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--deck-edge); }
+.issued-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.issued-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--deck-edge); border-radius: 10px; padding: 9px 12px; }
+.issued-row.revoked { opacity: 0.55; }
+.issued-row.revoked .issued-type { text-decoration: line-through; }
+.issued-main { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
+.issued-type { font-weight: 600; font-size: 13px; color: var(--ink); }
+.issued-arrow { color: var(--ink-dim); }
+.issued-subj { font-size: 12px; color: var(--ink-dim); }
+.issued-meta { display: flex; align-items: center; gap: 10px; font-size: 10px; color: var(--ink-dim); }
+.issued-did { font-family: ui-monospace, Menlo, monospace; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 6px; border-radius: 5px; }
+.issued-date { font-variant-numeric: tabular-nums; }
+.issued-revoke { background: none; border: 1px solid var(--con-red); color: var(--con-red); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 11px; white-space: nowrap; }
+.issued-revoke:disabled { opacity: 0.5; cursor: default; }
+.issued-status.revoked { color: var(--con-red); font-size: 11px; white-space: nowrap; }
 .cc-manual-schema { display: flex; gap: 6px; margin-top: 6px; }
 .cc-manual-schema input { flex: 1; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 8px; padding: 6px 9px; font-size: 12px; }
 .cc-load { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 12px; }

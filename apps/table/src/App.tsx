@@ -31,7 +31,8 @@ import { SpendPanel } from './spend';
 import { FamilyDashboard, shortDid } from './family';
 import { Constellation } from './constellation';
 import { ComposeCardPanel } from './compose-card';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { IssuedLedger } from './issued';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type IssuedCard, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -69,6 +70,8 @@ export function App(): React.JSX.Element {
   const [savedAt, setSavedAt] = useState<string | null>(() => loadTableState()?.savedAt ?? null);
   const [marks, setMarks] = useState<MarkStatus[]>([]);
   const [issuedMarks, setIssuedMarks] = useState<Record<string, MarkClaimResult>>({});
+  // The "issued by me" ledger — credentials the Sovereign has minted (mint → hold → pass → revoke).
+  const [issued, setIssued] = useState<IssuedCard[]>([]);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   // Cards with a step-up reveal in flight (the member is approving on their Signet).
   const [revealing, setRevealing] = useState<Set<string>>(new Set());
@@ -170,6 +173,7 @@ export function App(): React.JSX.Element {
     setAliases(als);
     setRoster(rst);
     setSchemas(await source.schemas().catch(() => [] as SchemaSummary[]));
+    setIssued(await source.issued().catch(() => [] as IssuedCard[]));
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -523,6 +527,18 @@ export function App(): React.JSX.Element {
     },
     [refresh],
   );
+  // Revoke a credential the Sovereign issued — fail-closed at the next verify. Refresh so the ledger reflects it.
+  const revokeIssuedCard = useCallback(
+    async (credentialDid: string): Promise<void> => {
+      try {
+        await source.revokeIssued(credentialDid);
+        setIssued(await source.issued().catch(() => [] as IssuedCard[]));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [],
+  );
   // DID → friendly name: local aliases first, then the family roster (warden mailbox DIDs), else the short DID.
   const nameOf = (did: string): string => aliases.find((a) => a.did === did)?.name ?? roster.find((r) => r.did === did)?.name ?? shortDid(did);
   // Who you can address = the named directory + the roster + the lineage holders (aliases win).
@@ -671,7 +687,10 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'compose' && (
-        <ComposeCardPanel schemas={schemas} recipients={familyRecipients} onFetchSchema={(did) => source.schema(did)} onIssue={issueCard} live={IS_LIVE} />
+        <>
+          <ComposeCardPanel schemas={schemas} recipients={familyRecipients} onFetchSchema={(did) => source.schema(did)} onIssue={issueCard} live={IS_LIVE} />
+          <IssuedLedger issued={issued} onRevoke={revokeIssuedCard} nameOf={nameOf} />
+        </>
       )}
 
       {view === 'table' && (
