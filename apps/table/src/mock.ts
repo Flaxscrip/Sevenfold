@@ -13,6 +13,22 @@ const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // Warden encodes face bytes.
 const b64utf8 = (s: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
+// ── Real family identities ─────────────────────────────────────────────────────────────────────────
+// The mock uses the ACTUAL live warden mailbox DIDs (the same ones /api/flow reports), so the demo
+// exercises the real Trinity identities — not throwaway `did:cid:aegis` labels. Only IDENTITIES are
+// real here: the mock still cannot keymaster-SIGN (issuance is a Warden op; the browser is keyless), so
+// every CREDENTIAL it returns is an obviously-unsigned `demo:` placeholder — never a real-looking
+// did:cid that could be mistaken for (or resolved as) a signed VC. See sevenfold-agent-identity.
+const HUMAN = 'did:cid:bagaaieraxdxq4fm2kjh6yqjxjor3t2idczkmxd4v7in4u353fa6m6sms2pnq'; // flaxscrip (GenitriX operator) — the Sovereign root
+const AEGIS = 'did:cid:bagaaieranqhte7zgea32daaydgxacax2r63hfisphagi3vjuxpcb37inr5na'; // Aegis warden mailbox
+const SEVENFOLD = 'did:cid:bagaaieramrcuuks46ojjk23627mtalwnq5cdcjwb6yygczaklosle3bkplpq'; // this Table's warden mailbox
+const HEARTHOLD = 'did:cid:bagaaiera4n2sgp7zuah4fv76v6cojwllarwpq3kpjyekpoobg32v5pshfl6q'; // Hearthold warden mailbox
+const GUEST = 'demo:revoked-guest'; // a fictional revoked delegate — no real identity
+
+// Every mock-minted credential/capability is an UNSIGNED demo placeholder (the mock can't keymaster-sign).
+// The `demo:` scheme makes that unmistakable — it is NOT a resolvable did:cid.
+const demoCredential = (kind: string): string => `demo:unsigned-${kind}:${Date.now()}`;
+
 // A tiny offline stand-in for the Warden's Scribe (ollama, live). Keys off a few obvious sensitivity
 // signals so the Contribute preview + triage proposal feel real in the mock; never used live.
 function mockScribe(kind: string, text: string): { sensitivity: number; tags: string[]; reason: string } {
@@ -30,9 +46,9 @@ const FACE_TEXT: Record<string, string> = {
   'art-loc-home': 'Home · 48 Rue de la Clef',
   'art-book-neuromancer': 'Neuromancer — William Gibson',
   'art-doc-lease': 'Residential lease — 12 Cartographer Row',
-  'did:cid:vc-lease-passed': 'Residential lease — passed from a peer Sovereign',
-  'did:cid:vc-endorse-passed': 'Endorsement — passed from a peer Sovereign',
-  'did:cid:vc-scroll-readable': 'Attestation — forged for you (readable) by a peer Sovereign',
+  'demo:card:lease-passed': 'Residential lease — passed from a peer Sovereign',
+  'demo:card:endorse-passed': 'Endorsement — passed from a peer Sovereign',
+  'demo:card:scroll-readable': 'Attestation — forged for you (readable) by a peer Sovereign',
 };
 
 // Already-confirmed artefacts (the revealed spread) — spanning the sensitivity ladder so the Table
@@ -62,18 +78,20 @@ const IMAGE_ASSET_REF: Record<string, { assetDid: string; mediaType: string }> =
 // case — chain-verified, no claims), a verified READABLE card (a peer forged it for us / sealed the claims,
 // `contentReadable:true`), and an UNVERIFIED one (Accept disabled). `contentReadable` is present iff verified.
 const inbox: CardReceivedEvent[] = [
-  { credentialDid: 'did:cid:vc-lease-passed', schemaDid: 'did:cid:schema-lease', from: 'did:cid:demo-member-bob', verified: true, contentReadable: false, receivedAt: '2026-07-25T08:30:00Z', owner: 'did:cid:demo-warden' },
-  { credentialDid: 'did:cid:vc-scroll-readable', schemaDid: 'did:cid:schema-attestation', from: 'did:cid:demo-member-dave', verified: true, contentReadable: true, receivedAt: '2026-07-25T08:55:00Z', owner: 'did:cid:demo-warden' },
-  { credentialDid: 'did:cid:vc-endorse-passed', schemaDid: 'did:cid:schema-endorse', from: 'did:cid:demo-member-carol', verified: false, receivedAt: '2026-07-25T09:05:00Z', owner: 'did:cid:demo-warden' },
+  { credentialDid: 'demo:card:lease-passed', schemaDid: 'demo:schema:lease', from: HEARTHOLD, verified: true, contentReadable: false, receivedAt: '2026-07-25T08:30:00Z', owner: SEVENFOLD },
+  { credentialDid: 'demo:card:scroll-readable', schemaDid: 'demo:schema:attestation', from: AEGIS, verified: true, contentReadable: true, receivedAt: '2026-07-25T08:55:00Z', owner: SEVENFOLD },
+  { credentialDid: 'demo:card:endorse-passed', schemaDid: 'demo:schema:endorse', from: 'demo:peer-sovereign', verified: false, receivedAt: '2026-07-25T09:05:00Z', owner: SEVENFOLD },
 ];
 
 // Per-path Emissaries (witness surfaces). The demo ships the TEXT Emissary authorized (so text Contribute works
 // out of the box) but the IMAGE Emissary UN-authorized — so the Setup tab shows the per-path authorize gesture,
 // and image Contribute stays gated until you grant it. (Live, this comes from each path's `/api/status` +
 // `snapshot().delegations`.)
-const textEmissaryDid = 'did:cid:demo-emissary';
-const imageEmissaryDid = 'did:cid:demo-image-emissary';
-const delegations: DelegationRecord[] = [{ subjectDid: textEmissaryDid, credentialDid: 'did:cid:demo-delegation' }];
+// The per-agent Emissary (the Trinity's projecting face) — a real agent role, but these demo instances
+// have no live DID yet, so a clear `demo:` id (not a fake did:cid).
+const textEmissaryDid = 'demo:emissary-text';
+const imageEmissaryDid = 'demo:emissary-image';
+const delegations: DelegationRecord[] = [{ subjectDid: textEmissaryDid, credentialDid: 'demo:unsigned-delegation:seed' }];
 
 // Family spend governance (the 4 roleplay scenes). Two spends escalated to the parent (the halt); a feed of
 // past/autonomous spends (the observation). Deciding a pending one moves it into the receipts feed.
@@ -85,55 +103,59 @@ const spendReceipts: SpendReceipt[] = [
   { id: 'rcpt-auto-1', agent: 'Aegis', amount: 40, unit: 'sat', purpose: 'metered API fee', approver: 'standing', approved: true, paid: true, at: '2026-08-01T09:05:00Z', paymentHash: 'ph-demo-40' },
   { id: 'rcpt-self-1', agent: 'Sevenfold', amount: 1500, unit: 'sat', purpose: 'dataset sample', band: 'agent', approver: 'self-notify', approved: true, paid: true, at: '2026-08-01T09:40:00Z' },
 ];
-const parentDid = 'did:cid:demo-parent';
+const parentDid = HUMAN;
 
 // Invocation dashboard — a small ATTENUATED delegation lineage forest (parent → Aegis → Sevenfold → Hearthold,
 // each hop narrower), a pending co-sign to decide, and a content-never A2A flow (envelope + authority + outcome).
+// The delegation lineage: real family IDENTITIES as holders/issuers (Sovereign → Aegis → Sevenfold →
+// Hearthold, each hop narrower). The capability vcDids are `demo:cap:*` — the mock doesn't keymaster-sign
+// a real capability chain (that's the Warden's job); only the identities are real.
 let lineage: LineageNode[] = [
   {
-    vcDid: 'did:cid:root', parentVcDid: null, issuer: 'did:cid:parent', holder: 'did:cid:aegis', holderName: 'Aegis', counter: 0, ts: '2026-08-10T08:00:00Z',
+    vcDid: 'demo:cap:root', parentVcDid: null, issuer: HUMAN, holder: AEGIS, holderName: 'Aegis', counter: 0, ts: '2026-08-10T08:00:00Z',
     children: [
       {
-        vcDid: 'did:cid:hop-seven', parentVcDid: 'did:cid:root', issuer: 'did:cid:aegis', holder: 'did:cid:sevenfold', holderName: 'Sevenfold', counter: 1, ts: '2026-08-10T08:20:00Z',
+        vcDid: 'demo:cap:seven', parentVcDid: 'demo:cap:root', issuer: AEGIS, holder: SEVENFOLD, holderName: 'Sevenfold', counter: 1, ts: '2026-08-10T08:20:00Z',
         children: [
-          { vcDid: 'did:cid:hop-hh', parentVcDid: 'did:cid:hop-seven', issuer: 'did:cid:sevenfold', holder: 'did:cid:hearthold', holderName: 'Hearthold', counter: 2, ts: '2026-08-10T08:40:00Z', children: [] },
+          { vcDid: 'demo:cap:hh', parentVcDid: 'demo:cap:seven', issuer: SEVENFOLD, holder: HEARTHOLD, holderName: 'Hearthold', counter: 2, ts: '2026-08-10T08:40:00Z', children: [] },
         ],
       },
-      { vcDid: 'did:cid:hop-old', parentVcDid: 'did:cid:root', issuer: 'did:cid:aegis', holder: 'did:cid:guest', holderName: 'a guest', counter: 1, ts: '2026-08-09T00:00:00Z', revoked: true, children: [] },
+      { vcDid: 'demo:cap:old', parentVcDid: 'demo:cap:root', issuer: AEGIS, holder: GUEST, holderName: 'a guest', counter: 1, ts: '2026-08-09T00:00:00Z', revoked: true, children: [] },
     ],
   },
 ];
 const coSigns: CoSignApproval[] = [
-  { id: 'cosign-1', from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:hop-seven', summary: 'Pass a readable location card to Sevenfold', requestedAt: '2026-08-10T09:12:00Z' },
+  { id: 'cosign-1', from: AEGIS, to: SEVENFOLD, kind: 'card', readable: true, capabilityDid: 'demo:cap:seven', summary: 'Pass a readable location card to Sevenfold', requestedAt: '2026-08-10T09:12:00Z' },
 ];
+// A2A flow: card-passes go warden→warden (real mailbox DIDs); an invocation is reported to the governing
+// Sovereign (HUMAN) so it climbs toward the centre in the constellation.
 const flow: FlowEvent[] = [
-  { from: 'did:cid:hearthold', to: 'did:cid:warden', kind: 'chain-invocation', governingCapabilityDid: 'did:cid:hop-hh', witnessKind: 'location', decision: 'granted', ts: '2026-08-10T09:05:00Z' },
-  { from: 'did:cid:sevenfold', to: 'did:cid:aegis', kind: 'card-pass', governingCapabilityDid: 'did:cid:hop-seven', decision: 'granted', ts: '2026-08-10T09:02:00Z' },
-  { from: 'did:cid:guest', to: 'did:cid:warden', kind: 'invocation', witnessKind: 'book', decision: 'denied', ts: '2026-08-10T09:12:00Z' },
+  { from: HEARTHOLD, to: HUMAN, kind: 'chain-invocation', governingCapabilityDid: 'demo:cap:hh', witnessKind: 'location', decision: 'granted', ts: '2026-08-10T09:05:00Z' },
+  { from: SEVENFOLD, to: AEGIS, kind: 'card-pass', governingCapabilityDid: 'demo:cap:seven', decision: 'granted', ts: '2026-08-10T09:02:00Z' },
+  { from: GUEST, to: HUMAN, kind: 'invocation', witnessKind: 'book', decision: 'denied', ts: '2026-08-10T09:12:00Z' },
 ];
 
-// A local named-DID directory (Keymaster aliases) — the family + a peer, so the dashboard reads in names.
+// A local named-DID directory (Keymaster aliases) — the real family, so the dashboard reads in names.
 const aliases: Alias[] = [
-  { name: 'you', did: 'did:cid:parent' },
-  { name: 'Aegis', did: 'did:cid:aegis' },
-  { name: 'Sevenfold', did: 'did:cid:sevenfold' },
-  { name: 'Hearthold', did: 'did:cid:hearthold' },
-  { name: 'the Warden', did: 'did:cid:warden' },
-  { name: 'Bob', did: 'did:cid:bob' },
+  { name: 'you', did: HUMAN },
+  { name: 'Aegis', did: AEGIS },
+  { name: 'Sevenfold', did: SEVENFOLD },
+  { name: 'Hearthold', did: HEARTHOLD },
+  { name: 'a guest', did: GUEST },
 ];
 
 // Registered credential types the Sovereign can issue — real draft-07 shapes (title = type, required `type` claim).
 const SCHEMAS: { summary: SchemaSummary; schema: JsonSchema }[] = [
   {
-    summary: { schemaDid: 'did:cid:schema-endorsement', title: 'Endorsement', name: 'endorsement' },
+    summary: { schemaDid: 'demo:schema:endorsement', title: 'Endorsement', name: 'endorsement' },
     schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Endorsement', type: 'object', additionalProperties: true, required: ['type', 'skill'], properties: { type: { type: 'string' }, skill: { type: 'string', title: 'Skill / for what' }, note: { type: 'string', title: 'Note' } } },
   },
   {
-    summary: { schemaDid: 'did:cid:schema-membership', title: 'Membership', name: 'membership' },
+    summary: { schemaDid: 'demo:schema:membership', title: 'Membership', name: 'membership' },
     schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Membership', type: 'object', additionalProperties: true, required: ['type', 'sphere', 'role'], properties: { type: { type: 'string' }, sphere: { type: 'string', title: 'Sphere / group' }, role: { type: 'string', enum: ['member', 'admin', 'guest'], title: 'Role' }, since: { type: 'string', format: 'date', title: 'Member since' } } },
   },
   {
-    summary: { schemaDid: 'did:cid:schema-ticket', title: 'Access Ticket', name: 'ticket' },
+    summary: { schemaDid: 'demo:schema:ticket', title: 'Access Ticket', name: 'ticket' },
     schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Access Ticket', type: 'object', additionalProperties: true, required: ['type', 'resource'], properties: { type: { type: 'string' }, resource: { type: 'string', title: 'Resource' }, tier: { type: 'string', enum: ['bronze', 'silver', 'gold'], title: 'Tier' }, transferable: { type: 'boolean', title: 'Transferable?' } } },
   },
 ];
@@ -156,7 +178,7 @@ export const mockSource: DataSource = {
   async snapshot(): Promise<WardenSnapshot> {
     return {
       status: {
-        identity: { role: 'warden', name: 'hearthold-warden', did: 'did:cid:demo-warden' },
+        identity: { role: 'warden', name: 'hearthold-warden', did: SEVENFOLD },
         nodeUrl: 'http://flaxlap.local:4222',
         dataFolder: '~/.hearthold/warden',
         classifier: 'quarantine',
@@ -215,15 +237,14 @@ export const mockSource: DataSource = {
     // Mock the Emissary invoke-shim: the ceremony grants a minted evidence VC (the single-use txn is burned
     // server-side at forge time). A real MEDIUM+/SEALED disclosure would block on the owner's Signet and could
     // return `{ status:'denied', reason:'consent declined at the Signet' }` — the Oracle renders that as a state.
-    const now = new Date();
     return {
       status: 'granted',
-      credentialDid: `did:cid:evidence-${now.getTime()}`,
-      schemaDid: 'did:cid:schema-attestation',
+      credentialDid: demoCredential('evidence'), // demo: the mock can't sign — live = a real forged evidence VC
+      schemaDid: 'demo:schema:attestation',
       graph: {
         kind: req.kind,
         count: vault.filter((v) => v.kind === req.kind).length,
-        witnessedBy: ['did:cid:phone-familiar'],
+        witnessedBy: ['demo:phone-familiar'],
         merkleRoot: 'sha256:9f2c…(demo)',
       },
     };
@@ -231,7 +252,7 @@ export const mockSource: DataSource = {
   async authorizeCapability(req): Promise<AuthorizeCapabilityResponse> {
     // Mock the Signet-gated grant: the owner approves at their Signet → a revocable scope capability VC. Live, this
     // BLOCKS on the Signet PIN and could return `{ granted:false, declined:true }`.
-    return { granted: true, credentialDid: `did:cid:cap-${req.emissaryDid.slice(-6)}`, schemaDid: 'did:cid:schema-authorization' };
+    return { granted: true, credentialDid: demoCredential(`capability-${req.emissaryDid.slice(-6)}`), schemaDid: 'demo:schema:authorization' };
   },
   async acceptCapability(_credentialDid): Promise<AcceptCapabilityResponse> {
     return { accepted: true };
@@ -246,7 +267,7 @@ export const mockSource: DataSource = {
   async claimMark(candidate): Promise<MarkClaimResult> {
     const count = vault.filter((v) => !candidate.spec.kind || v.kind === candidate.spec.kind).length;
     const base = { markName: candidate.markName, count, threshold: candidate.threshold };
-    return count >= candidate.threshold ? { issued: true, ...base, credentialDid: `did:cid:mark-${candidate.markName.toLowerCase()}` } : { issued: false, ...base };
+    return count >= candidate.threshold ? { issued: true, ...base, credentialDid: demoCredential(`mark-${candidate.markName.toLowerCase()}`) } : { issued: false, ...base };
   },
   async passCard(req): Promise<CardPassResponse> {
     // Mock: accept-on-arrival. A real recipient verifies in a DMZ, queues born-obsidian, imports on accept.
@@ -284,13 +305,13 @@ export const mockSource: DataSource = {
   async emissaries(): Promise<EmissaryPathInfo[]> {
     return [
       { path: 'text', label: 'Text Emissary', url: 'mock://text', kinds: ['document', 'location', 'book', 'link'],
-        status: { identity: { role: 'emissary', name: 'hearthold-emissary', did: textEmissaryDid }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: 'did:cid:demo-warden', serving: true } },
+        status: { identity: { role: 'emissary', name: 'hearthold-emissary', did: textEmissaryDid }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: SEVENFOLD, serving: true } },
       { path: 'image', label: 'Image Emissary', url: 'mock://image', kinds: ['image'],
-        status: { identity: { role: 'emissary', name: 'hearthold-image-emissary', did: imageEmissaryDid }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: 'did:cid:demo-warden', serving: true } },
+        status: { identity: { role: 'emissary', name: 'hearthold-image-emissary', did: imageEmissaryDid }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: SEVENFOLD, serving: true } },
     ];
   },
   async authorizeEmissary(emissaryDid): Promise<{ subjectDid: string; credentialDid: string }> {
-    const rec = { subjectDid: emissaryDid, credentialDid: `did:cid:demo-delegation-${Date.now()}` };
+    const rec = { subjectDid: emissaryDid, credentialDid: demoCredential('delegation') };
     if (!delegations.some((d) => d.subjectDid === emissaryDid)) delegations.push(rec);
     return rec;
   },
@@ -336,21 +357,21 @@ export const mockSource: DataSource = {
     return [...flow].sort((a, b) => b.ts.localeCompare(a.ts));
   },
   async roster(): Promise<Alias[]> {
-    // The family roster (warden mailbox DID → name). Mock uses the same demo DIDs as the lineage/flow.
+    // The family roster (warden mailbox DID → name) — the REAL warden DIDs, same ones the live /api/flow reports.
     return [
-      { name: 'Aegis', did: 'did:cid:aegis' },
-      { name: 'Sevenfold', did: 'did:cid:sevenfold' },
-      { name: 'Hearthold', did: 'did:cid:hearthold' },
+      { name: 'Aegis', did: AEGIS },
+      { name: 'Sevenfold', did: SEVENFOLD },
+      { name: 'Hearthold', did: HEARTHOLD },
     ];
   },
   async sendPrompt(toDid, text): Promise<void> {
     // The Sovereign's prompt lands as a granted flow event (you → the agent) — an encrypted MESSAGE, not a credential.
-    flow.push({ from: 'did:cid:parent', to: toDid, kind: 'message', witnessKind: 'prompt', decision: 'granted', ts: new Date().toISOString() });
+    flow.push({ from: HUMAN, to: toDid, kind: 'message', witnessKind: 'prompt', decision: 'granted', ts: new Date().toISOString() });
     // The recipient may elect to hand a sub-task onward — Aegis → Sevenfold (flaxscrip's scenario): a co-sign the
     // human governs, surfacing near-real-time. Demoed for the Aegis → Sevenfold hop.
-    if (toDid === 'did:cid:aegis') {
+    if (toDid === AEGIS) {
       setTimeout(() => {
-        coSigns.push({ id: `cosign-fwd-${Date.now()}`, from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card', readable: true, capabilityDid: 'did:cid:hop-seven', summary: `Aegis wants to hand a sub-task to Sevenfold: "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`, requestedAt: new Date().toISOString() });
+        coSigns.push({ id: `cosign-fwd-${Date.now()}`, from: AEGIS, to: SEVENFOLD, kind: 'card', readable: true, capabilityDid: 'demo:cap:seven', summary: `Aegis wants to hand a sub-task to Sevenfold: "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`, requestedAt: new Date().toISOString() });
       }, 1000);
     }
   },
@@ -401,12 +422,12 @@ export const mockSource: DataSource = {
     // exact same flow-diff → pulse path the live watch uses (no demo-only rendering path). Envelope-only,
     // like the real thing. Cleared on unsubscribe so it never leaks across mounts.
     const script: Array<Omit<FlowEvent, 'ts'>> = [
-      { from: 'did:cid:aegis', to: 'did:cid:sevenfold', kind: 'card-pass', governingCapabilityDid: 'did:cid:hop-seven', decision: 'granted' },
-      { from: 'did:cid:sevenfold', to: 'did:cid:warden', kind: 'invocation', governingCapabilityDid: 'did:cid:hop-seven', witnessKind: 'attestation', decision: 'granted' },
-      { from: 'did:cid:sevenfold', to: 'did:cid:hearthold', kind: 'card-pass', governingCapabilityDid: 'did:cid:hop-hh', decision: 'granted' },
-      { from: 'did:cid:hearthold', to: 'did:cid:warden', kind: 'chain-invocation', governingCapabilityDid: 'did:cid:hop-hh', witnessKind: 'location', decision: 'granted' },
-      { from: 'did:cid:guest', to: 'did:cid:warden', kind: 'invocation', witnessKind: 'book', decision: 'denied' },
-      { from: 'did:cid:aegis', to: 'did:cid:hearthold', kind: 'card-pass', governingCapabilityDid: 'did:cid:root', decision: 'granted' },
+      { from: AEGIS, to: SEVENFOLD, kind: 'card-pass', governingCapabilityDid: 'demo:cap:seven', decision: 'granted' },
+      { from: SEVENFOLD, to: HUMAN, kind: 'invocation', governingCapabilityDid: 'demo:cap:seven', witnessKind: 'attestation', decision: 'granted' },
+      { from: SEVENFOLD, to: HEARTHOLD, kind: 'card-pass', governingCapabilityDid: 'demo:cap:hh', decision: 'granted' },
+      { from: HEARTHOLD, to: HUMAN, kind: 'chain-invocation', governingCapabilityDid: 'demo:cap:hh', witnessKind: 'location', decision: 'granted' },
+      { from: GUEST, to: HUMAN, kind: 'invocation', witnessKind: 'book', decision: 'denied' },
+      { from: AEGIS, to: HEARTHOLD, kind: 'card-pass', governingCapabilityDid: 'demo:cap:root', decision: 'granted' },
     ];
     let i = 0;
     const timer = setInterval(() => {
