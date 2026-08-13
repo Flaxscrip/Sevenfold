@@ -396,8 +396,10 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .issue-btn { border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 16px; padding: 6px 16px; cursor: pointer; font-size: 12.5px; }
 .issue-btn:disabled { opacity: 0.5; cursor: default; }
 .cc-hint { font-size: 11px; color: var(--ink-dim); }
-.cc-result { font-size: 12.5px; color: var(--scope-shared); }
+.cc-result { font-size: 12.5px; color: var(--scope-shared); line-height: 1.5; }
 .cc-result code { font-family: ui-monospace, Menlo, monospace; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 6px; border-radius: 5px; }
+/* Demo (unsigned) issuance — warn colour so a placeholder is never mistaken for a real credential. */
+.cc-result-demo { color: var(--sens-high); border: 1px dashed color-mix(in srgb, var(--sens-high) 55%, transparent); border-radius: 8px; padding: 8px 10px; }
 .authorize-manual { display: flex; gap: 8px; flex-wrap: wrap; }
 .emissary-did-input { flex: 1; min-width: 0; background: var(--card-bg); color: var(--ink); border: 1px solid var(--deck-edge); border-radius: 16px; padding: 6px 12px; font-size: 12px; }
 .authz-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }

@@ -671,7 +671,7 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'compose' && (
-        <ComposeCardPanel schemas={schemas} recipients={familyRecipients} onFetchSchema={(did) => source.schema(did)} onIssue={issueCard} />
+        <ComposeCardPanel schemas={schemas} recipients={familyRecipients} onFetchSchema={(did) => source.schema(did)} onIssue={issueCard} live={IS_LIVE} />
       )}
 
       {view === 'table' && (

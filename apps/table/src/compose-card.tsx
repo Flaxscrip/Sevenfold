@@ -34,11 +34,15 @@ export function ComposeCardPanel({
   recipients,
   onFetchSchema,
   onIssue,
+  live = false,
 }: {
   schemas: SchemaSummary[];
   recipients: { did: string; name: string }[];
   onFetchSchema: (schemaDid: string) => Promise<JsonSchema>;
   onIssue: (schemaDid: string, subjectDid: string, claims: Record<string, unknown>) => Promise<string>;
+  /** Live = the Warden keymaster-signs a real credential (POST /api/issue). Off = the mock returns an
+   *  UNSIGNED demo placeholder; the result is labelled so a demo DID is never mistaken for a real one. */
+  live?: boolean;
 }): React.JSX.Element {
   const [schemaDid, setSchemaDid] = useState('');
   const [schema, setSchema] = useState<JsonSchema | null>(null);
@@ -141,8 +145,12 @@ export function ComposeCardPanel({
         )}
 
         {result && (
-          <div className="cc-result">
-            ✓ Issued <code title={result}>{result.length > 34 ? `${result.slice(0, 20)}…${result.slice(-6)}` : result}</code> — it's in your vault; pass it to a peer from the Table.
+          <div className={`cc-result ${live ? '' : 'cc-result-demo'}`.trim()}>
+            {live ? (
+              <>✓ Issued <code title={result}>{result.length > 34 ? `${result.slice(0, 20)}…${result.slice(-6)}` : result}</code> — a Warden keymaster-signed credential; it's in your vault, pass it to a peer from the Table.</>
+            ) : (
+              <>⚠︎ Demo issuance (<b>not signed</b>) — <code title={result}>{result.length > 34 ? `${result.slice(0, 20)}…${result.slice(-6)}` : result}</code> is a placeholder, not a real credential. The live Warden issues a genuine Archon-keymaster-signed VC via <code>POST /api/issue</code> (bind → issue as the session Sovereign).</>
+            )}
           </div>
         )}
         {error && <p className="error">{error}</p>}

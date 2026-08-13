@@ -371,8 +371,11 @@ export const mockSource: DataSource = {
     return JSON.parse(JSON.stringify(s.schema)) as JsonSchema;
   },
   async issueCard(_schemaDid, _subjectDid, _claims): Promise<string> {
-    // The daemon signs as the session Sovereign and returns the VC DID; the mock just mints a fresh one.
-    return `did:cid:vc-${Date.now()}`;
+    // The mock CANNOT keymaster-sign — issuance is a Warden operation (POST /api/issue binds + issues as
+    // the session Sovereign; the browser is keyless). So we return an obviously-DEMO placeholder, never a
+    // real-looking `did:cid:vc-…` that could be mistaken for a signed credential. The composer labels this
+    // as unsigned when `live` is false. (Live path → a genuine content-addressed, secp256k1-signed DID.)
+    return `demo:unsigned-credential:${Date.now()}`;
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);
