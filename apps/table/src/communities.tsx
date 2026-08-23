@@ -1,9 +1,9 @@
 /**
- * The Spheres view — the family's knowledge partitions, as the Table renders them over Hearthold's custody.
+ * The Communities view — the family's knowledge partitions, as the Table renders them over Hearthold's custody.
  *
- * "Sphere" is our word; in Hearthold it resolves to a KB space (`KbView` from `GET /api/kb`) and/or the
+ * "Community" is our word; in Hearthold it resolves to a KB space (`KbView` from `GET /api/kb`) and/or the
  * household shared partition. This view shows two things, both keyed to the authenticated session DID:
- *   1. the SPACES — which spheres exist and who's in them (readers/writers, roster-resolved), their policy
+ *   1. the SPACES — which communities exist and who's in them (readers/writers, roster-resolved), their policy
  *      tiers and whether they're governor-signed;
  *   2. the viewer's SCOPED SPREAD — the snapshot vault, ALREADY filtered server-side to visibleTo(a, viewer)
  *      = owner===viewer || scope==='shared'. The Table renders it as-is and NEVER computes visibility itself
@@ -21,9 +21,9 @@ import type { CardFace, KbView } from './warden';
 
 function MemberChips({ dids, nameOf }: { dids: string[]; nameOf: (d: string) => string }): React.JSX.Element {
   return (
-    <span className="sphere-members">
+    <span className="community-members">
       {dids.map((d) => (
-        <span key={d} className="sphere-member" title={d}>
+        <span key={d} className="community-member" title={d}>
           {nameOf(d)}
         </span>
       ))}
@@ -31,35 +31,35 @@ function MemberChips({ dids, nameOf }: { dids: string[]; nameOf: (d: string) => 
   );
 }
 
-function SphereCard({ kb, nameOf }: { kb: KbView; nameOf: (d: string) => string }): React.JSX.Element {
+function CommunityCard({ kb, nameOf }: { kb: KbView; nameOf: (d: string) => string }): React.JSX.Element {
   return (
-    <div className="sphere-space">
-      <div className="sphere-head">
-        <span className="sphere-id">{kb.kbId}</span>
+    <div className="community-space">
+      <div className="community-head">
+        <span className="community-id">{kb.kbId}</span>
         {kb.governed ? (
-          <span className="sphere-governed" title="policy chain signed by a governing Sovereign">
+          <span className="community-governed" title="policy chain signed by a governing Sovereign">
             ⚖ governed
           </span>
         ) : (
-          <span className="sphere-ungoverned" title="Warden-set policy, not governor-signed">self-set</span>
+          <span className="community-ungoverned" title="Warden-set policy, not governor-signed">self-set</span>
         )}
       </div>
-      <div className="sphere-row">
-        <span className="sphere-role">readers</span>
+      <div className="community-row">
+        <span className="community-role">readers</span>
         <MemberChips dids={kb.readers} nameOf={nameOf} />
       </div>
-      <div className="sphere-row">
-        <span className="sphere-role">writers</span>
+      <div className="community-row">
+        <span className="community-role">writers</span>
         <MemberChips dids={kb.writers} nameOf={nameOf} />
       </div>
-      <div className="sphere-policy">
+      <div className="community-policy">
         read <b>{kb.policy.read}</b> · write <b>{kb.policy.write}</b>
       </div>
     </div>
   );
 }
 
-export function SpheresView({
+export function CommunitiesView({
   spaces,
   vault,
   faces,
@@ -88,11 +88,11 @@ export function SpheresView({
 
   const group = (title: string, note: string, items: VaultItem[]): React.JSX.Element | null =>
     items.length === 0 ? null : (
-      <div className="sphere-group">
-        <div className="sphere-group-head">
+      <div className="community-group">
+        <div className="community-group-head">
           <h3>{title}</h3>
-          <span className="sphere-group-count">{items.length}</span>
-          <span className="sphere-group-note">{note}</span>
+          <span className="community-group-count">{items.length}</span>
+          <span className="community-group-note">{note}</span>
         </div>
         <div className="spread">
           {items.map((item) => (
@@ -103,9 +103,9 @@ export function SpheresView({
     );
 
   return (
-    <section className="spheres">
+    <section className="communities">
       <div className="dash-head">
-        <h2>Spheres</h2>
+        <h2>Communities</h2>
         <p className="dash-lead">
           The family’s shared knowledge and your own, side by side. What you see is computed by the Warden from
           your session — the shared pool <em>∪</em> your private partition; another member’s private items never
@@ -121,22 +121,22 @@ export function SpheresView({
       </div>
 
       {spaces.length === 0 ? (
-        <p className="dash-empty">No spheres on this node yet. A KB space appears here once the Warden holds one (admit members to seed it).</p>
+        <p className="dash-empty">No communities on this node yet. A KB space appears here once the Warden holds one (admit members to seed it).</p>
       ) : (
-        <div className="sphere-spaces">
+        <div className="community-spaces">
           {spaces.map((kb) => (
-            <SphereCard key={kb.kbId} kb={kb} nameOf={nameOf} />
+            <CommunityCard key={kb.kbId} kb={kb} nameOf={nameOf} />
           ))}
         </div>
       )}
 
-      {group('Shared pool', 'household-shared — everyone in the sphere can read', shared)}
+      {group('Shared pool', 'household-shared — everyone in the community can read', shared)}
       {group('Your private partition', 'private to you — no other member sees these', priv)}
       {group('Unscoped', 'legacy / pre-family items (no partition tag)', legacy)}
 
-      <p className="sphere-footnote">
+      <p className="community-footnote">
         Note: “shared” means shared-<i>read</i>. Data is Warden-sealed at rest until Hearthold’s member-key write
-        cutover (Phase 6) — the sphere decides who may read, the custodian still holds the bytes.
+        cutover (Phase 6) — the community decides who may read, the custodian still holds the bytes.
       </p>
     </section>
   );

@@ -58,7 +58,7 @@ import type {
 // Value import — the session header is a runtime const, not a type.
 import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
 
-// Re-export the KB/Sphere view shape so the Spheres UI imports it from one place (the Warden seam).
+// Re-export the KB/Community view shape so the Communities UI imports it from one place (the Warden seam).
 export type { KbView } from '@hearthold/control-types';
 
 export type { CardFace, TriageItem, RecallResultView, MarkCandidate, MarkStatus, MarkClaimResult, CardReceivedEvent, CardPassResponse, CardPassAck, ClassifyResponse, DelegationRecord, ReceiptRecord, EmissaryStatus } from '@hearthold/control-types';
@@ -415,7 +415,7 @@ export interface DataSource {
   /** Revoke a credential the Sovereign issued (`POST /api/revoke {credentialDid}`) — keymaster `revokeCredential`,
    *  fail-closed at the next verify. NOT `revokeCapability` (that cuts a delegation hop); this retires a minted card. */
   revokeIssued(credentialDid: string): Promise<void>;
-  /** The KB Spaces (Spheres) this Warden holds (`GET /api/kb` → `{ kbs: KbView[] }`) — which spheres exist + who's
+  /** The KB Spaces (Communities) this Warden holds (`GET /api/kb` → `{ kbs: KbView[] }`) — which communities exist + who's
    *  in them (readers/writers). The shared-vs-private distinction is per-item on `VaultItem.scope` in the snapshot,
    *  NOT here. Degrades to `[]`. The viewer-scoped spread comes from `snapshot()` (already filtered server-side). */
   kbSpaces(): Promise<KbView[]>;
@@ -800,7 +800,7 @@ export const liveSource: DataSource = {
     try {
       return (await get<KbListView>('/api/kb')).kbs;
     } catch {
-      return []; // no spheres / endpoint pending — degrade to empty (same additive pattern)
+      return []; // no communities / endpoint pending — degrade to empty (same additive pattern)
     }
   },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so

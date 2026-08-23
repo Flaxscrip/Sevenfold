@@ -1,6 +1,6 @@
 /**
- * The Spheres view — renders KB spaces (who's in them) + the viewer-scoped spread grouped by partition.
- * Locks: it lists each sphere with its members, groups the (server-filtered) vault into shared / private /
+ * The Communities view — renders KB spaces (who's in them) + the viewer-scoped spread grouped by partition.
+ * Locks: it lists each community with its members, groups the (server-filtered) vault into shared / private /
  * unscoped-legacy, labels whose view it is (sessionDid), and states the honest sealed-at-rest footnote. It
  * must NEVER claim to compute visibility — it renders the vault as handed to it.
  */
@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import type { VaultItem } from '@hearthold/control-types';
 
-import { SpheresView } from './spheres';
+import { CommunitiesView } from './communities';
 import type { CardFace, KbView } from './warden';
 
 const nameOf = (d: string): string => ({ 'did:cid:alice': 'Alice', 'did:cid:bob': 'Bob' })[d] ?? d;
@@ -24,10 +24,10 @@ const VAULT: VaultItem[] = [
 ];
 const faces: Record<string, CardFace> = {};
 
-describe('SpheresView', () => {
-  const html = renderToStaticMarkup(<SpheresView spaces={SPACES} vault={VAULT} faces={faces} sessionDid="did:cid:alice" nameOf={nameOf} />);
+describe('CommunitiesView', () => {
+  const html = renderToStaticMarkup(<CommunitiesView spaces={SPACES} vault={VAULT} faces={faces} sessionDid="did:cid:alice" nameOf={nameOf} />);
 
-  test('lists each sphere with its members (roster-resolved) and governance', () => {
+  test('lists each community with its members (roster-resolved) and governance', () => {
     expect(html).toContain('household');
     expect(html).toContain('Alice');
     expect(html).toContain('Bob');
@@ -49,9 +49,9 @@ describe('SpheresView', () => {
     expect(html.toLowerCase()).toContain('warden-sealed at rest');
   });
 
-  test('empty spheres → says so; single-Sovereign (no session) → not an error', () => {
-    const bare = renderToStaticMarkup(<SpheresView spaces={[]} vault={[]} faces={faces} sessionDid={null} nameOf={nameOf} />);
-    expect(bare).toContain('No spheres on this node yet');
+  test('empty communities → says so; single-Sovereign (no session) → not an error', () => {
+    const bare = renderToStaticMarkup(<CommunitiesView spaces={[]} vault={[]} faces={faces} sessionDid={null} nameOf={nameOf} />);
+    expect(bare).toContain('No communities on this node yet');
     expect(bare).toContain('Single-Sovereign node');
   });
 });

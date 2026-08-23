@@ -166,7 +166,7 @@ const SCHEMAS: { summary: SchemaSummary; schema: JsonSchema }[] = [
   },
   {
     summary: { schemaDid: 'demo:schema:membership', title: 'Membership', name: 'membership' },
-    schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Membership', type: 'object', additionalProperties: true, required: ['type', 'sphere', 'role'], properties: { type: { type: 'string' }, sphere: { type: 'string', title: 'Sphere / group' }, role: { type: 'string', enum: ['member', 'admin', 'guest'], title: 'Role' }, since: { type: 'string', format: 'date', title: 'Member since' } } },
+    schema: { $schema: 'http://json-schema.org/draft-07/schema#', title: 'Membership', type: 'object', additionalProperties: true, required: ['type', 'community', 'role'], properties: { type: { type: 'string' }, community: { type: 'string', title: 'Community / group' }, role: { type: 'string', enum: ['member', 'admin', 'guest'], title: 'Role' }, since: { type: 'string', format: 'date', title: 'Member since' } } },
   },
   {
     summary: { schemaDid: 'demo:schema:ticket', title: 'Access Ticket', name: 'ticket' },
@@ -174,7 +174,7 @@ const SCHEMAS: { summary: SchemaSummary; schema: JsonSchema }[] = [
   },
 ];
 
-// KB Spaces (Spheres) the Warden holds — DTO-shaped like the live GET /api/kb (KbView[]), with real family
+// KB Spaces (Communities) the Warden holds — DTO-shaped like the live GET /api/kb (KbView[]), with real family
 // members as readers/writers. The shared-vs-private distinction is per-ITEM on VaultItem.scope (above), NOT
 // here — a KbView describes the SPACE + its membership. Group DIDs are demo: (the mock can't mint real groups).
 const kbSpaces: KbView[] = [
@@ -224,7 +224,7 @@ export const mockSource: DataSource = {
     return {
       status: {
         identity: { role: 'warden', name: 'hearthold-warden', did: SEVENFOLD },
-        sessionDid: SEVENFOLD, // whose view this is — the authenticated member (labels the Sphere view)
+        sessionDid: SEVENFOLD, // whose view this is — the authenticated member (labels the Communities view)
         nodeUrl: 'http://flaxlap.local:4222',
         dataFolder: '~/.hearthold/warden',
         classifier: 'quarantine',
