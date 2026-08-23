@@ -1,7 +1,8 @@
 /**
  * The Communities view — the family's knowledge partitions, as the Table renders them over Hearthold's custody.
  *
- * "Community" is our word; in Hearthold it resolves to a KB space (`KbView` from `GET /api/kb`) and/or the
+ * "Community" is the canonical term (`HEARTHOLD_TERMINOLOGY.community`, cited in-UI so it can't drift from the
+ * docs; "sphere" is retired). In Hearthold it resolves to a KB space (`KbView` from `GET /api/kb`) and/or the
  * household shared partition. This view shows two things, both keyed to the authenticated session DID:
  *   1. the SPACES — which communities exist and who's in them (readers/writers, roster-resolved), their policy
  *      tiers and whether they're governor-signed;
@@ -14,6 +15,9 @@
  */
 import { useMemo } from 'react';
 import type { VaultItem } from '@hearthold/control-types';
+// The canonical one-line definition of "community" — the single family-wide anchor (kept in sync with
+// hearthold docs/terminology.md); cite it rather than re-explaining the term in local copy that could drift.
+import { HEARTHOLD_TERMINOLOGY } from '@hearthold/control-types';
 
 import { Card } from './cards';
 import { shortDid } from './family';
@@ -105,7 +109,9 @@ export function CommunitiesView({
   return (
     <section className="communities">
       <div className="dash-head">
-        <h2>Communities</h2>
+        <h2 title={HEARTHOLD_TERMINOLOGY.community}>Communities</h2>
+        {/* The canonical definition, straight from the family-wide anchor — self-documenting, cannot drift. */}
+        <p className="community-def">{HEARTHOLD_TERMINOLOGY.community}</p>
         <p className="dash-lead">
           The family’s shared knowledge and your own, side by side. What you see is computed by the Warden from
           your session — the shared pool <em>∪</em> your private partition; another member’s private items never

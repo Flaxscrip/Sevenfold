@@ -409,6 +409,7 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .cc-hint { font-size: 11px; color: var(--ink-dim); }
 /* ── Communities (KB spaces + the viewer-scoped spread) ────────────────────────── */
 .communities { display: flex; flex-direction: column; gap: 16px; }
+.community-def { font-size: 11px; font-style: italic; color: var(--ink-dim); margin: 4px 0 2px; max-width: 74ch; line-height: 1.5; border-left: 2px solid var(--deck-edge); padding-left: 10px; }
 .community-spaces { display: flex; flex-wrap: wrap; gap: 12px; }
 .community-space { border: 1px solid var(--deck-edge); border-radius: 12px; padding: 12px 14px; min-width: 240px; flex: 1 1 240px; max-width: 340px; }
 .community-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
