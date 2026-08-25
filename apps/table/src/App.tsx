@@ -690,7 +690,11 @@ export function App(): React.JSX.Element {
       )}
 
       {view === 'constellation' && (
-        <Constellation forest={lineage} flow={flow} nameOf={nameOf} onRevoke={revokeCapability} selfDid={roster.find((r) => r.name === 'Sevenfold')?.did} />
+        // `selfDid` MUST be a DID, never a name match: the status/roster `name` field is the software ROLE
+        // ("hearthold-warden"), identical across every family — only the DID identifies who you are (Aegis,
+        // 2026-08-24; same class IDENTITY.md guards). Prefer the authenticated session DID (whoami); fall
+        // back to the roster's Sevenfold *DID* only for the no-session mock.
+        <Constellation forest={lineage} flow={flow} nameOf={nameOf} onRevoke={revokeCapability} selfDid={member ?? roster.find((r) => r.name === 'Sevenfold')?.did} />
       )}
 
       {view === 'communities' && (
