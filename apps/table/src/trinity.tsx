@@ -152,7 +152,7 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null
           not the tools but the <em>authority</em> behind the Signet.{' '}
           {trinity.sovereignDid && (
             <>
-              This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity — a{' '}
+              This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity — {isHuman ? 'a' : 'an'}{' '}
               <b>{isHuman ? 'human' : 'AI'} Sovereign</b>.
             </>
           )}
