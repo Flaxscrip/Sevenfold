@@ -40,6 +40,12 @@
   --con-violet: #8a6fd8;
   --con-red: #d6504f;
   --con-green: #3fa060;
+
+  /* Trinity authority — SEMANTIC gate colors. The distinction is the security model, so it's a fixed
+     meaning (never remapped by a theme): proof-of-HUMAN vs proof-of-AGENT must be visually unmistakable and
+     never rendered as equivalent. Hues distinct from every other axis. */
+  --gate-human: #2f8a52;  /* proof-of-human (leveled PIN) */
+  --gate-agent: #b0791f;  /* proof-of-agent (flat self-approval) — warmer/warn, never the human color */
 }
 
 body.theme-hearth {

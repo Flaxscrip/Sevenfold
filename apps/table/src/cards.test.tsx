@@ -100,3 +100,27 @@ describe('Card — rich asset content (image / file / data)', () => {
     expect(html).not.toContain('face-asset'); // it's data, not an image ref
   });
 });
+
+describe('Card — Tier-2 authority class on reveal (surface C)', () => {
+  const med = (s: number, name: SensitivityName): VaultItem => ({ id: 'r', kind: 'document', sensitivity: s, sensitivityName: name, observedAt: '2026-08-27T00:00:00Z' });
+  const refusedFace = (s: number, name: SensitivityName): CardFace => ({ artefactId: 'r', granted: false, reason: 'above tier', sensitivity: s, sensitivityName: name });
+
+  test('a MEDIUM/HIGH reveal (level 1) is NOT rendered as the proof-of-human class — either gate clears it', () => {
+    const html = renderToStaticMarkup(<Card item={med(2, 'MEDIUM')} face={refusedFace(2, 'MEDIUM')} onReveal={() => {}} gateMode="agent" />);
+    expect(html).toContain('reveal-btn');
+    expect(html).not.toContain('requires proof-of-human'); // MEDIUM is level 1 — agent self-approves; over-claiming the human gate here is the bug
+  });
+
+  test('a SEALED reveal (level 2) on an AGENT session shows it cannot self-approve (escalates to parent)', () => {
+    const html = renderToStaticMarkup(<Card item={med(4, 'SEALED')} face={refusedFace(4, 'SEALED')} onReveal={() => {}} gateMode="agent" />);
+    expect(html).toContain('requires proof-of-human');
+    expect(html).toContain('escalates to parent'); // agent gate cannot self-satisfy level 2
+    expect(html).toContain('reveal-class blocked');
+  });
+
+  test('a SEALED reveal on a HUMAN session shows "requires proof-of-human · level 2" (their PIN clears it)', () => {
+    const html = renderToStaticMarkup(<Card item={med(4, 'SEALED')} face={refusedFace(4, 'SEALED')} onReveal={() => {}} gateMode="human" />);
+    expect(html).toContain('requires proof-of-human · level 2');
+    expect(html).not.toContain('escalates to parent'); // a human CAN self-satisfy it
+  });
+});

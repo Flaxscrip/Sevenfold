@@ -31,9 +31,10 @@ import { SpendPanel } from './spend';
 import { FamilyDashboard, shortDid } from './family';
 import { Constellation } from './constellation';
 import { CommunitiesView } from './communities';
+import { TrinityView, gateDescriptor } from './trinity';
 import { ComposeCardPanel } from './compose-card';
 import { IssuedLedger } from './issued';
-import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type IssuedCard, type KbView, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
+import { liveSource, loadFaces, login, SessionRequiredError, emissaryPathForKind, type Alias, type CardFace, type CardReceivedEvent, type CoSignApproval, type DataSource, type FlowEvent, type IssuedCard, type KbView, type TrinityStatus, type LineageNode, type SchemaSummary, type EmissaryPathInfo, type ForgedEvidence, type MarkCandidate, type MarkClaimResult, type MarkStatus, type ReceiptRecord, type RecallResultView, type SpendApproval, type SpendReceipt, type TriageItem, type WitnessAttachment } from './warden';
 import { mockSource } from './mock';
 import { loadDecks, saveDecks, loadTableState, saveTableState, loadTheme, saveTheme, type Theme } from './local';
 
@@ -75,6 +76,8 @@ export function App(): React.JSX.Element {
   const [issued, setIssued] = useState<IssuedCard[]>([]);
   // KB Spaces (Communities) — which knowledge partitions exist + who's in them (the scoped spread comes from the snapshot).
   const [kbSpaces, setKbSpaces] = useState<KbView[]>([]);
+  // The Sovereign's Trinity — Warden · Signet · Emissary — composed from the three status routes.
+  const [trinity, setTrinity] = useState<TrinityStatus | null>(null);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   // Cards with a step-up reveal in flight (the member is approving on their Signet).
   const [revealing, setRevealing] = useState<Set<string>>(new Set());
@@ -98,10 +101,10 @@ export function App(): React.JSX.Element {
   const [sessionRequired, setSessionRequired] = useState(false);
   // Which screen is showing: play surface, Contribute, Setup, Spend, Family (the invocation dashboard), or
   // Constellation (the same watch, spatial).
-  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose' | 'constellation' | 'communities'>(() => {
+  const [view, setView] = useState<'table' | 'contribute' | 'setup' | 'spend' | 'family' | 'compose' | 'constellation' | 'communities' | 'trinity'>(() => {
     // Deep-linkable initial view (`?view=family`) — handy for sharing a tab and for rendering a specific view.
     const v = new URLSearchParams(window.location.search).get('view');
-    return (['table', 'contribute', 'setup', 'spend', 'family', 'compose', 'constellation', 'communities'] as const).some((x) => x === v) ? (v as 'family') : 'table';
+    return (['table', 'contribute', 'setup', 'spend', 'family', 'compose', 'constellation', 'communities', 'trinity'] as const).some((x) => x === v) ? (v as 'family') : 'table';
   });
   // Each Emissary path (text, image), for the Setup tab + the per-path Contribute gate.
   const [emissaries, setEmissaries] = useState<EmissaryPathInfo[]>([]);
@@ -178,6 +181,7 @@ export function App(): React.JSX.Element {
     setSchemas(await source.schemas().catch(() => [] as SchemaSummary[]));
     setIssued(await source.issued().catch(() => [] as IssuedCard[]));
     setKbSpaces(await source.kbSpaces().catch(() => [] as KbView[]));
+    setTrinity(await source.trinity().catch(() => null));
   }, []);
 
   const claimMark = useCallback(async (candidate: MarkCandidate) => {
@@ -616,6 +620,13 @@ export function App(): React.JSX.Element {
             (member ? (
               <span className="member-badge" title={member}>
                 <span aria-hidden="true">◈</span> {member.slice(0, 12)}…{member.slice(-6)}
+                {/* The authenticating gate — proof-of-human (PIN) vs proof-of-agent (self-approval). Distinct
+                    chrome; an agent session must NEVER be mistaken for the human PIN path (surface B). Read
+                    from the session's own Signet gateMode (the Trinity we already fetched), never asserted. */}
+                {(() => {
+                  const gate = gateDescriptor(trinity?.signet);
+                  return gate.mode === 'unknown' ? null : <span className={`gate-chip gate-${gate.mode}`} title={gate.label}>{gate.mode === 'human' ? 'proof-of-human' : 'agent-authed'}</span>;
+                })()}
                 <button className="logout-btn" onClick={() => void logOut()}>
                   Log out
                 </button>
@@ -661,6 +672,9 @@ export function App(): React.JSX.Element {
         <button className={view === 'communities' ? 'active' : ''} onClick={() => setView('communities')}>
           Communities
         </button>
+        <button className={view === 'trinity' ? 'active' : ''} onClick={() => setView('trinity')}>
+          Trinity
+        </button>
         <button className={view === 'compose' ? 'active' : ''} onClick={() => setView('compose')}>
           Compose
         </button>
@@ -700,6 +714,8 @@ export function App(): React.JSX.Element {
       {view === 'communities' && (
         <CommunitiesView spaces={kbSpaces} vault={snapshot?.vault ?? []} faces={faces} sessionDid={snapshot?.status.sessionDid ?? null} nameOf={nameOf} />
       )}
+
+      {view === 'trinity' && <TrinityView trinity={trinity} nameOf={nameOf} />}
 
       {view === 'compose' && (
         <>
@@ -801,6 +817,7 @@ export function App(): React.JSX.Element {
                 revealing={revealed.has(item.id)}
                 onReveal={canReveal ? () => void revealCard(item) : undefined}
                 revealPending={revealing.has(item.id)}
+                gateMode={trinity?.signet?.gateMode}
               />
             );
           })}

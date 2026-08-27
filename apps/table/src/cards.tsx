@@ -12,6 +12,9 @@
  */
 import { displayVeracity, veracityOf, type Sensitivity } from '@sevenfold/cardstock/veracity';
 import type { PartitionScope, VaultItem } from '@hearthold/control-types';
+// The 3-band Tier-2 ladder (PR #26) — the literal function the Warden gates on, so the reveal affordance
+// reads the REAL required level (0 none / 1 either gate / 2 proof-of-human-only), never guesses.
+import { requiredLevelFor } from '@hearthold/control-types';
 
 import type { CardFace } from './warden';
 
@@ -171,6 +174,7 @@ export function Card({
   revealing,
   onReveal,
   revealPending,
+  gateMode,
 }: {
   item: VaultItem;
   face?: CardFace;
@@ -179,6 +183,10 @@ export function Card({
   onReveal?: () => void;
   /** A step-up is in flight (the member is approving on their Signet). */
   revealPending?: boolean;
+  /** The authenticating gate (from the session's Signet) — makes the reveal affordance HONEST about the
+   *  authority class (surface C): SEALED (level 2) is proof-of-human-only, which an agent gate cannot
+   *  self-satisfy. Undefined on the mock / pre-login → the generic affordance. */
+  gateMode?: 'human' | 'agent';
 }): React.JSX.Element {
   // Scaffold: no evidence-group / tag signals in `VaultItem` yet, so veracity computes to `common`.
   // Richer inputs (classification tags, cross-witness counts) arrive with the enrichment path.
@@ -212,13 +220,27 @@ export function Card({
           <ObsidianFace label={face && !face.granted ? face.reason : 'Face not shown'} />
         )}
 
-        {/* Reveal an obsidian MEDIUM+ card via a real step-up to the member's Signet (server-side). Shown
-            only when the caller supplies onReveal (live + logged in). The face is never cached (G2). */}
-        {onReveal && !face?.granted && (
-          <button className="reveal-btn" disabled={revealPending} onClick={onReveal} title="Reveal — approve a step-up on your Signet">
-            {revealPending ? 'Approve on your Signet…' : 'Reveal ⭘'}
-          </button>
-        )}
+        {/* Reveal an obsidian card via a real step-up to the member's Signet (server-side). Surface C — the
+            affordance is HONEST about the authority CLASS (the 3-band ladder): level 2 (SEALED) is
+            proof-of-human-ONLY, which an AGENT gate cannot self-satisfy. Face never cached (G2). */}
+        {onReveal && !face?.granted && (() => {
+          const level = requiredLevelFor(item.sensitivity);
+          const humanOnly = level >= 2; // SEALED
+          const agentCantSatisfy = humanOnly && gateMode === 'agent';
+          return (
+            <div className="reveal-block">
+              <button className="reveal-btn" disabled={revealPending} onClick={onReveal} title={humanOnly ? 'Reveal — requires proof-of-human (level 2)' : 'Reveal — approve a step-up on your Signet'}>
+                {revealPending ? 'Approve on your Signet…' : 'Reveal ⭘'}
+              </button>
+              {/* Authority class — read from the required level, not guessed. Only level 2 is human-only. */}
+              {humanOnly && (
+                <span className={`reveal-class ${agentCantSatisfy ? 'blocked' : ''}`.trim()}>
+                  {agentCantSatisfy ? 'requires proof-of-human — an agent gate cannot self-approve (escalates to parent)' : 'requires proof-of-human · level 2'}
+                </span>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="foot">
           <span className="foot-tags">

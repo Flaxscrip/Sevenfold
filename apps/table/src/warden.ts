@@ -54,9 +54,19 @@ import type {
   LogoutResponse,
   KbView,
   KbListView,
+  WardenStatus,
+  SignetStatus,
+  TrinityStatus,
+  TrinityRoleReachability,
 } from '@hearthold/control-types';
-// Value import — the session header is a runtime const, not a type.
-import { HEARTHOLD_SESSION_HEADER } from '@hearthold/control-types';
+// Value imports — runtime consts/functions, not types. The session header; and the two Trinity anchors
+// (PR #26): `requiredLevelFor` (the 3-band assurance ladder the Warden gates on) + `controlActionLabel`
+// (canonical Signet-card labels for a control-allowance action). Browser-safe, no core import.
+import { HEARTHOLD_SESSION_HEADER, requiredLevelFor, controlActionLabel } from '@hearthold/control-types';
+
+// Re-export the Trinity shapes + the two anchors so the Trinity UI imports them from the Warden seam.
+export type { TrinityStatus, TrinityRoleReachability, SignetStatus, WardenStatus } from '@hearthold/control-types';
+export { requiredLevelFor, controlActionLabel } from '@hearthold/control-types';
 
 // Re-export the KB/Community view shape so the Communities UI imports it from one place (the Warden seam).
 export type { KbView } from '@hearthold/control-types';
@@ -419,6 +429,13 @@ export interface DataSource {
    *  in them (readers/writers). The shared-vs-private distinction is per-item on `VaultItem.scope` in the snapshot,
    *  NOT here. Degrades to `[]`. The viewer-scoped spread comes from `snapshot()` (already filtered server-side). */
   kbSpaces(): Promise<KbView[]>;
+  /** This Sovereign's full Trinity — Warden · Signet · Emissary — as one `TrinityStatus`. There is NO single
+   *  Trinity server: assembled CLIENT-SIDE by probing each role's `/api/status` (Warden `BASE`, Signet
+   *  `SIGNET_BASE`, Emissary `EMISSARY_BASE`). `reach[]` always lists all three so a down role renders down,
+   *  not absent; each per-role status is present only when that role answered. The Signet's `gateMode` +
+   *  `controlAllowance` are the authoritative posture (human PIN vs agent self-approval) — read here, not from
+   *  `whoami`. "Unify the door, never the authority." */
+  trinity(): Promise<TrinityStatus>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
   /** Subscribe to the WATCH's SSE stream (`<watch>/api/events`, channels `flow`/`lineage`) — fires `onTick` on each
@@ -802,6 +819,39 @@ export const liveSource: DataSource = {
     } catch {
       return []; // no communities / endpoint pending — degrade to empty (same additive pattern)
     }
+  },
+  trinity: async () => {
+    // Probe the three control planes independently; a role that doesn't answer renders DOWN (with its error),
+    // never vanishes. `reach[]` always lists all three; a per-role status is included only when it answered.
+    const roles: { role: TrinityRoleReachability['role']; url: string }[] = [
+      { role: 'warden', url: BASE },
+      { role: 'signet', url: SIGNET_BASE },
+      { role: 'emissary', url: EMISSARY_BASE },
+    ];
+    const probes = await Promise.all(
+      roles.map(async ({ role, url }) => {
+        try {
+          const { status } = await get<{ status: WardenStatus | SignetStatus | EmissaryStatus }>('/api/status', url);
+          return { role, url, status, reach: { role, url, reachable: true, did: status.identity.did } satisfies TrinityRoleReachability };
+        } catch (e) {
+          return { role, url, status: undefined, reach: { role, url, reachable: false, error: e instanceof Error ? e.message : String(e) } satisfies TrinityRoleReachability };
+        }
+      }),
+    );
+    const byRole = <T,>(r: string): T | undefined => probes.find((p) => p.role === r)?.status as T | undefined;
+    const signet = byRole<SignetStatus>('signet');
+    const warden = byRole<WardenStatus>('warden');
+    const emissary = byRole<EmissaryStatus>('emissary');
+    // The Sovereign this Trinity serves: the Emissary's configured `sovereignDid` (WardenStatus carries only
+    // the session's `sessionDid`, not the served Sovereign), else the Signet's own identity as a fallback.
+    const sovereignDid = emissary?.sovereignDid ?? signet?.identity.did;
+    return {
+      ...(sovereignDid ? { sovereignDid } : {}),
+      ...(warden ? { warden } : {}),
+      ...(signet ? { signet } : {}),
+      ...(emissary ? { emissary } : {}),
+      reach: probes.map((p) => p.reach),
+    } satisfies TrinityStatus;
   },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold

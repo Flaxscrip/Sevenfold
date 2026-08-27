@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, KbView, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem } from './warden';
+import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, KbView, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem, TrinityStatus } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -457,6 +457,23 @@ export const mockSource: DataSource = {
   },
   async kbSpaces(): Promise<KbView[]> {
     return kbSpaces.map((k) => ({ ...k, readers: [...k.readers], writers: [...k.writers] }));
+  },
+  async trinity(): Promise<TrinityStatus> {
+    // The mock IS Sevenfold — an AI agent Sovereign, root (no parent). So the Signet's gateMode is 'agent'
+    // and controlAllowance is absent (root self-approves every act). This is the honest AI-Sovereign Trinity;
+    // the human-Sovereign variant (gateMode:'human') is shown by the household mock (session.ts). All three
+    // roles reachable in the mock. A real down role would carry reach.reachable:false + an error.
+    return {
+      sovereignDid: SEVENFOLD,
+      warden: { identity: { role: 'warden', name: 'hearthold-warden', did: SEVENFOLD }, nodeUrl: 'http://flaxlap.local:4222', dataFolder: '~/.hearthold/warden', classifier: 'quarantine', artefactCount: vault.length, delegationCount: delegations.length, serving: true, sessionDid: SEVENFOLD },
+      signet: { identity: { role: 'sovereign', name: 'agent-signet', did: SEVENFOLD }, nodeUrl: 'didcomm', serving: true, pendingCount: 0, gateMode: 'agent' },
+      emissary: { identity: { role: 'emissary', name: 'hearthold-emissary', did: 'demo:emissary-text' }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: SEVENFOLD, sovereignDid: SEVENFOLD, serving: true },
+      reach: [
+        { role: 'warden', url: 'mock://warden', reachable: true, did: SEVENFOLD },
+        { role: 'signet', url: 'mock://signet', reachable: true, did: SEVENFOLD },
+        { role: 'emissary', url: 'mock://emissary', reachable: true, did: 'demo:emissary-text' },
+      ],
+    };
   },
   async acceptCard(credentialDid): Promise<void> {
     const idx = inbox.findIndex((c) => c.credentialDid === credentialDid);
