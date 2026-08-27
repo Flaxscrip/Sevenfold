@@ -611,6 +611,16 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
+      {/* An unmissable banner when the Table is on the MOCK source — every card/identity/posture below is
+          FABRICATED demo data, not the real node. Aegis flagged (2026-08-27) that a subtle "demo vault"
+          subtitle lets fake-but-healthy-looking data pass for real — the same identity-confusion class the
+          whole project guards. Loud by design; disappears entirely on VITE_DATASOURCE=live. */}
+      {!IS_LIVE && (
+        <div className="mock-banner" role="status">
+          ⚠ Demo data — this is the <b>mock source</b>, not a live node. Every card, identity, and Signet
+          posture shown is <b>fabricated</b>. Run with <code>VITE_DATASOURCE=live</code> for real data.
+        </div>
+      )}
       <header>
         <h1>
           Sevenfold <small>The Table {IS_LIVE ? '· live' : '· demo vault'}</small>
