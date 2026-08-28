@@ -968,8 +968,15 @@ export const liveSource: DataSource = {
     // excluding. (An agent's OWN signet is DIDComm-only — no HTTP — so a failed probe is `didcommOnly`, not down.)
     // The strongest source (#40 follow-up): a RULESET-SIGNER-attested Sovereign DID. Chain verification needs a
     // KeymasterHandle (node:crypto) so it is computed CUSTODIAN-side, never here — the Table only reads an
-    // already-attested field off WardenStatus. Proposed contract to Hearthold: `provenSovereignDid`, mirroring
-    // `sessionDid`'s producer rule (populate ONLY from a verified ruleset-chain head signer, else undefined).
+    // already-attested field off WardenStatus. Contract LOCKED with Hearthold: `WardenStatus.provenSovereignDid`,
+    // producer rule mirroring `sessionDid`'s (populate ONLY from a chain that actually verifies — signer resolved,
+    // proofs check, actor stable; NEVER fall back to `config.sovereignDid`, which is the self-reported source #40
+    // demoted). ⚠ TWO-RULESETS TRAP (Hearthold): this is the signer of the Warden's OPERATING ruleset (the agent's
+    // identity policy, self-signed by the agent's OWN Sovereign — verified WITHOUT pinning a parent expectedSigner),
+    // NOT the CONTROL-ALLOWANCE ruleset (Part B, parent-signed, governor-pinned to expectedSigner=parent). So for a
+    // governed child this is the AGENT's own DID (matches its signet → composes), never the parent — keying on the
+    // allowance signer would wrongly exclude the agent's own signet against its parent. We only READ the field, so
+    // the trap is producer-side; named here so the field's meaning is unambiguous at the point of use.
     // Read defensively until it lands in `@hearthold/control-types` (absent ⇒ falls through to session/self-report).
     const attestedSovereign = (warden as { provenSovereignDid?: string } | undefined)?.provenSovereignDid;
     const resolved = resolveTrinitySovereign({
