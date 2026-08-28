@@ -82,24 +82,38 @@ export type TrinityComposed = import('@hearthold/control-types').TrinityStatus &
   /** #40: did `sovereignDid` come from a PROVEN source (the authenticated session IS the Sovereign; ultimately
    *  the Ruleset signer) — or a self-reported one (unverified)? Governs whether the header asserts the identity. */
   sovereignVerified?: boolean;
+  /** #40 follow-up: HOW the Sovereign was established — the honest provenance shown in the UI. */
+  sovereignSource?: SovereignSource;
   /** #40 cross-check: a self-reported sovereignDid (emissary/warden config) that DISAGREES with the record.
    *  Surfaced as the agent's likely misprovisioning — NEVER used to exclude a signet whose identity is the record. */
   sovereignCrossCheck?: { selfReported: string; note: string };
 };
 
+/** How the Sovereign-of-record was established — strongest to weakest. Shown in the UI so the reader knows
+ *  WHY the Table trusts (or doesn't) the identity, never just asserting it. */
+export type SovereignSource = 'ruleset-signer' | 'session' | 'self-report' | 'unconfirmed';
+
 /** The #40 source-of-record decision for a Trinity's Sovereign, as a PURE function so it is unit-testable
  *  without mocking the three status probes. PRECEDENCE (strongest first):
- *    1. PROVEN — the authenticated session when it IS the Sovereign (`sessionDid === signetId`); ultimately
- *       the Ruleset signer (not yet wired here). Only a proven source may EXCLUDE a signet.
- *    2. SELF-REPORTED — emissary/warden `sovereignDid`: display hint + CROSS-CHECK only, never the authority.
+ *    1. RULESET-SIGNER — the DID that cryptographically signed the Warden's active Sovereign-signed Ruleset
+ *       (`verifyRulesetChain` head signer). The real cryptographic ground truth and SESSION-INDEPENDENT (it
+ *       answers "who is the Sovereign", not "who is logged in"). Computed CUSTODIAN-side (chain verification
+ *       needs a KeymasterHandle = node:crypto, which must never enter the browser bundle) and handed to the
+ *       Table as an already-attested DID — this function only consumes it. A PROVEN source: it may EXCLUDE a
+ *       foreign signet.
+ *    2. SESSION — the authenticated session when it IS the Sovereign (`sessionDid === signetId`). Also proven;
+ *       also may exclude. (For an agent whose session is its warden MEMBER ≠ its sovereign, this is absent.)
+ *    3. SELF-REPORTED — emissary/warden `sovereignDid`: display hint + CROSS-CHECK only, never the authority.
  *  Absent a proven source we DO NOT exclude a signet on a self-report disagreement (that was the pre-#40 bug
  *  that flipped a correct signet to "foreign"); we take the signet's own identity as the record, render it
  *  UNVERIFIED, and SURFACE any self-report disagreement as the agent's misprovisioning. */
 export interface SovereignResolution {
-  /** The Sovereign DID of record (undefined only if nothing answered). */
+  /** The Sovereign DID of record (undefined only if nothing answered / an unadjudicable disagreement). */
   sovereignDid?: string;
-  /** True only when sourced from a proven signal; false when it is a self-report / the signet's own claim. */
+  /** True only when sourced from a PROVEN signal (ruleset-signer or session); false for a self-report / signet's own claim. */
   sovereignVerified: boolean;
+  /** HOW the record was established — the honest provenance, surfaced in the UI. */
+  sovereignSource: SovereignSource;
   /** Whether the probed signet is composed into the Trinity. Excluded ONLY as a real foreign signet vs a proven Sovereign. */
   signetIncluded: boolean;
   /** When a signet is excluded (proven mismatch), the reason to show on its reach entry. */
@@ -111,28 +125,37 @@ export function resolveTrinitySovereign(args: {
   signetId?: string;
   sessionDid?: string;
   selfReported?: string;
+  /** #40 follow-up: the ruleset-signer-attested Sovereign DID, already cryptographically verified custodian-side
+   *  (chain verification needs a KeymasterHandle — never in the browser). The strongest, session-independent source. */
+  attestedSovereign?: string;
 }): SovereignResolution {
-  const { signetId, sessionDid, selfReported } = args;
+  const { signetId, sessionDid, selfReported, attestedSovereign } = args;
   const tail = (d?: string): string => (d ? `…${d.slice(-8)}` : 'unknown');
-  // PROVEN today = an authenticated session that IS the Sovereign itself (its session DID equals the signet's
-  // sovereign identity). For an agent whose session authenticates as its warden member (member ≠ sovereign),
-  // this is correctly absent until a Ruleset-signer-attested source is wired (Hearthold follow-up). Kept as an
-  // INDEPENDENT input (not the signet's own claim) so it can genuinely exclude a foreign signet when present.
-  const proven = sessionDid && signetId && sessionDid === signetId ? sessionDid : undefined;
-  if (proven) {
-    // Authority is proven. A signet matches iff its identity equals the proven Sovereign; anything else is a
-    // genuinely foreign signet and IS excluded. A disagreeing self-report is the agent's misprovisioning.
-    const signetIncluded = signetId === proven;
+  // A PROVEN Sovereign (from the ruleset-signer OR a matching session) shares one downstream: it names the
+  // record, is verified, EXCLUDES a signet whose identity differs, and turns a disagreeing self-report into a
+  // surfaced cross-check (misprovisioning) rather than an exclusion.
+  const provenResolution = (provenDid: string, source: 'ruleset-signer' | 'session'): SovereignResolution => {
+    const signetIncluded = signetId === provenDid;
+    const disagrees = source === 'ruleset-signer' ? provenDid : 'the proven session';
     return {
-      sovereignDid: proven,
+      sovereignDid: provenDid,
       sovereignVerified: true,
+      sovereignSource: source,
       signetIncluded,
-      ...(signetIncluded ? {} : { excludedReason: `identity ${tail(signetId)} ≠ the proven Sovereign — not this Trinity's signet` }),
-      ...(selfReported && selfReported !== proven
-        ? { crossCheck: { selfReported, note: `a self-reported Sovereign (${tail(selfReported)}) differs from the proven session` } }
+      ...(signetId && !signetIncluded
+        ? { excludedReason: `identity ${tail(signetId)} ≠ the ${source === 'ruleset-signer' ? 'ruleset-attested' : 'proven'} Sovereign — not this Trinity's signet` }
+        : {}),
+      ...(selfReported && selfReported !== provenDid
+        ? { crossCheck: { selfReported, note: `a self-reported Sovereign (${tail(selfReported)}) differs from ${source === 'ruleset-signer' ? `the ruleset-attested Sovereign (${tail(disagrees as string)})` : 'the proven session'}` } }
         : {}),
     };
-  }
+  };
+  // 1. RULESET-SIGNER — the cryptographic ground truth, strongest and session-independent.
+  if (attestedSovereign) return provenResolution(attestedSovereign, 'ruleset-signer');
+  // 2. SESSION — an authenticated session that IS the Sovereign itself. Kept as an INDEPENDENT input (not the
+  // signet's own claim) so it can genuinely exclude a foreign signet when present.
+  const proven = sessionDid && signetId && sessionDid === signetId ? sessionDid : undefined;
+  if (proven) return provenResolution(proven, 'session');
   // NO proven source. Two self-reported candidates can exist — the signet's own identity, and an
   // emissary/warden `sovereignDid`. Neither is authoritative, so:
   if (signetId && selfReported && signetId !== selfReported) {
@@ -144,6 +167,7 @@ export function resolveTrinitySovereign(args: {
     // declares a correct signet "foreign" on a self-report alone — the pre-#40 bug).
     return {
       sovereignVerified: false,
+      sovereignSource: 'unconfirmed',
       signetIncluded: false,
       crossCheck: { selfReported, note: `the signet (${tail(signetId)}) and the emissary (${tail(selfReported)}) disagree on the Sovereign — unproven, cannot confirm either` },
     };
@@ -155,6 +179,7 @@ export function resolveTrinitySovereign(args: {
   return {
     sovereignDid: record,
     sovereignVerified: false,
+    sovereignSource: record ? 'self-report' : 'unconfirmed',
     signetIncluded: !!signetId,
   };
 }
@@ -941,10 +966,17 @@ export const liveSource: DataSource = {
     // the Sovereign; ultimately the Ruleset signer) may EXCLUDE a signet; absent that we take the signet's
     // own identity as the record, render it UNVERIFIED, and SURFACE any self-report disagreement rather than
     // excluding. (An agent's OWN signet is DIDComm-only — no HTTP — so a failed probe is `didcommOnly`, not down.)
+    // The strongest source (#40 follow-up): a RULESET-SIGNER-attested Sovereign DID. Chain verification needs a
+    // KeymasterHandle (node:crypto) so it is computed CUSTODIAN-side, never here — the Table only reads an
+    // already-attested field off WardenStatus. Proposed contract to Hearthold: `provenSovereignDid`, mirroring
+    // `sessionDid`'s producer rule (populate ONLY from a verified ruleset-chain head signer, else undefined).
+    // Read defensively until it lands in `@hearthold/control-types` (absent ⇒ falls through to session/self-report).
+    const attestedSovereign = (warden as { provenSovereignDid?: string } | undefined)?.provenSovereignDid;
     const resolved = resolveTrinitySovereign({
       signetId: signetProbed?.identity.did,
       sessionDid: warden?.sessionDid,
       selfReported: emissary?.sovereignDid ?? warden?.sovereignDid,
+      ...(attestedSovereign ? { attestedSovereign } : {}),
     });
     const signet = resolved.signetIncluded ? signetProbed : undefined;
     const reach: TrinityReach[] = probes.map((p) => {
@@ -958,6 +990,7 @@ export const liveSource: DataSource = {
     return {
       ...(resolved.sovereignDid ? { sovereignDid: resolved.sovereignDid } : {}),
       sovereignVerified: resolved.sovereignVerified,
+      sovereignSource: resolved.sovereignSource,
       ...(resolved.crossCheck ? { sovereignCrossCheck: resolved.crossCheck } : {}),
       ...(warden ? { warden } : {}),
       ...(signet ? { signet } : {}),

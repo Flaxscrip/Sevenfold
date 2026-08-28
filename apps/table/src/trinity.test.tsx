@@ -48,9 +48,23 @@ describe('authority helpers', () => {
 describe('resolveTrinitySovereign (#40 source-of-record precedence)', () => {
   const SEVEN = 'did:cid:seven', NODE = 'did:cid:node', WARD = 'did:cid:warden-member';
 
-  test('PROVEN (session IS the Sovereign) → verified; a disagreeing self-report is a cross-check, not an exclusion', () => {
+  test('RULESET-SIGNER (attested) is the STRONGEST source — verified, session-independent, can exclude', () => {
+    // even with the session being a warden member (not the sovereign), the ruleset-signer attestation proves it.
+    const r = resolveTrinitySovereign({ signetId: SEVEN, sessionDid: WARD, selfReported: SEVEN, attestedSovereign: SEVEN });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'ruleset-signer', signetIncluded: true });
+  });
+
+  test('ruleset-signer OUTRANKS a disagreeing session/self-report; a foreign signet IS excluded against it', () => {
+    // attestation says SEVEN; the probed signet is NODE (foreign) → excluded with a ruleset-attested reason.
+    const r = resolveTrinitySovereign({ signetId: NODE, attestedSovereign: SEVEN, selfReported: NODE });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'ruleset-signer', signetIncluded: false });
+    expect(r.excludedReason).toMatch(/ruleset-attested/); // only a proven source excludes — now the crypto one
+    expect(r.crossCheck?.selfReported).toBe(NODE); // the disagreeing self-report is surfaced, not obeyed
+  });
+
+  test('PROVEN session (session IS the Sovereign) → verified via session; a disagreeing self-report is a cross-check, not an exclusion', () => {
     const r = resolveTrinitySovereign({ signetId: SEVEN, sessionDid: SEVEN, selfReported: NODE });
-    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, signetIncluded: true });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'session', signetIncluded: true });
     expect(r.excludedReason).toBeUndefined(); // the matching signet is NOT excluded despite the self-report
     expect(r.crossCheck?.selfReported).toBe(NODE); // the disagreement is surfaced as misprovisioning
   });
@@ -90,6 +104,7 @@ describe('TrinityView (surface A)', () => {
   const base: TrinityComposed = {
     sovereignDid: 'did:cid:seven',
     sovereignVerified: true, // the proven happy path (session IS the Sovereign)
+    sovereignSource: 'session',
     warden: { identity: { role: 'warden', name: 'w', did: 'did:cid:seven' }, nodeUrl: 'x', dataFolder: 'x', classifier: 'x', serving: true },
     signet: agentSignet(),
     reach: [
@@ -107,6 +122,17 @@ describe('TrinityView (surface A)', () => {
     expect(html).toContain('AI Sovereign');
     expect(html).toMatch(/tri-gate gate-agent/); // the agent gate chip
     expect(html).not.toMatch(/tri-gate gate-human/); // an agent Trinity NEVER emits the human gate chrome
+  });
+
+  test('a verified identity SHOWS its provenance — ruleset-attested (strongest) vs session-proven — never a bare claim', () => {
+    const attested: TrinityComposed = { ...base, sovereignSource: 'ruleset-signer' };
+    const aHtml = renderToStaticMarkup(<TrinityView trinity={attested} nameOf={nameOf} />);
+    expect(aHtml).toContain('ruleset-attested'); // the cryptographic ground truth is surfaced
+    expect(aHtml).not.toContain('unverified');
+
+    const sHtml = renderToStaticMarkup(<TrinityView trinity={base} nameOf={nameOf} />);
+    expect(sHtml).toContain('session-proven'); // the weaker-but-still-proven source names itself
+    expect(sHtml).not.toContain('ruleset-attested'); // and does NOT overclaim the crypto attestation
   });
 
   test('honest-down: an unreachable role renders down (with its error), not absent', () => {
@@ -183,7 +209,7 @@ describe('#40 render states (proven vs self-reported source-of-record)', () => {
 
   test('PROVEN + foreign signet: only here is a signet actually EXCLUDED as down-with-reason (real mixed-identity)', () => {
     const t: TrinityComposed = {
-      sovereignDid: 'did:cid:seven', sovereignVerified: true, warden: warden('did:cid:seven'),
+      sovereignDid: 'did:cid:seven', sovereignVerified: true, sovereignSource: 'session', warden: warden('did:cid:seven'),
       // signet withheld because a PROVEN source excluded it; reach carries the excludedReason from composition
       reach: [
         { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
@@ -194,10 +220,11 @@ describe('#40 render states (proven vs self-reported source-of-record)', () => {
     const html = renderToStaticMarkup(<TrinityView trinity={t} nameOf={nameOf} />);
     expect(html).not.toMatch(/gate-human|gate-agent/); // no borrowed gate
     expect(html).toContain('not this'); // the exclusion reason is shown
-    // the proven Sovereign is still NAMED (verified, no caveat) — but the gate KIND is unknown because the
-    // real signet was excluded, so it's "a Sovereign", NOT "AI/human Sovereign" (we know who, not what gate).
+    // the proven Sovereign is still NAMED + shown HOW it was proven (session-proven) — but the gate KIND is
+    // unknown because the real signet was excluded, so it's "a Sovereign", NOT "AI/human Sovereign".
     expect(html).toContain('Sevenfold'); // named
-    expect(html).toMatch(/a <b>Sovereign<\/b>\./); // verified, no "(identity unverified)" caveat, no gate kind
-    expect(html).not.toContain('identity unverified');
+    expect(html).toMatch(/a <b>Sovereign<\/b>/); // no gate kind (signet excluded)
+    expect(html).toContain('session-proven'); // but the provenance of the identity is shown
+    expect(html).not.toContain('identity unverified'); // proven, so no caveat
   });
 });

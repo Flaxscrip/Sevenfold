@@ -163,6 +163,14 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityComposed | nu
   // the DID is not cryptographically proven — never a bare confident identity claim off self-reported config.
   const verified = trinity.sovereignVerified === true;
   const kindNoun = kind === 'human' ? <>a <b>human Sovereign</b></> : kind === 'ai' ? <>an <b>AI Sovereign</b></> : <>a <b>Sovereign</b></>;
+  // The honest PROVENANCE of the identity claim. ruleset-signer = the strongest, cryptographic ground truth
+  // (the DID that signed the Warden's active Ruleset); session = a matching authenticated session; else the
+  // identity is not proven and is caveated. A verified claim SHOWS how it was proven — never just asserts.
+  const provenance = trinity.sovereignSource === 'ruleset-signer'
+    ? <span className="tri-attest" title="the DID that cryptographically signed this Warden's active Sovereign-signed Ruleset">✓ ruleset-attested</span>
+    : trinity.sovereignSource === 'session'
+      ? <span className="tri-attest" title="proven by an authenticated session that is the Sovereign itself">✓ session-proven</span>
+      : null;
 
   return (
     <section className="trinity">
@@ -174,7 +182,7 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityComposed | nu
           {trinity.sovereignDid ? (
             <>
               This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity — {kindNoun}
-              {verified ? '.' : kind === 'unknown' ? <> <span className="tri-unverified">(unverified)</span>.</> : <> <span className="tri-unverified">(identity unverified)</span>.</>}
+              {verified ? <> {provenance}.</> : kind === 'unknown' ? <> <span className="tri-unverified">(unverified)</span>.</> : <> <span className="tri-unverified">(identity unverified)</span>.</>}
             </>
           ) : (
             trinity.sovereignCrossCheck && <>This Trinity’s <span className="tri-unverified">Sovereign is unconfirmed</span>.</>
