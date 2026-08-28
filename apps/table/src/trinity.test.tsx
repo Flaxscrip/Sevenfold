@@ -48,16 +48,16 @@ describe('authority helpers', () => {
 describe('resolveTrinitySovereign (#40 source-of-record precedence)', () => {
   const SEVEN = 'did:cid:seven', NODE = 'did:cid:node', WARD = 'did:cid:warden-member';
 
-  test('RULESET-SIGNER (attested) is the STRONGEST source — verified, session-independent, can exclude', () => {
-    // even with the session being a warden member (not the sovereign), the ruleset-signer attestation proves it.
+  test('RULESET-ATTESTED (attested) is the STRONGEST source — verified, session-independent, can exclude', () => {
+    // even with the session being a warden member (not the sovereign), the ruleset-attested attestation proves it.
     const r = resolveTrinitySovereign({ signetId: SEVEN, sessionDid: WARD, selfReported: SEVEN, attestedSovereign: SEVEN });
-    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'ruleset-signer', signetIncluded: true });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'ruleset-attested', signetIncluded: true });
   });
 
-  test('ruleset-signer OUTRANKS a disagreeing session/self-report; a foreign signet IS excluded against it', () => {
+  test('ruleset-attested OUTRANKS a disagreeing session/self-report; a foreign signet IS excluded against it', () => {
     // attestation says SEVEN; the probed signet is NODE (foreign) → excluded with a ruleset-attested reason.
     const r = resolveTrinitySovereign({ signetId: NODE, attestedSovereign: SEVEN, selfReported: NODE });
-    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'ruleset-signer', signetIncluded: false });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, sovereignSource: 'ruleset-attested', signetIncluded: false });
     expect(r.excludedReason).toMatch(/ruleset-attested/); // only a proven source excludes — now the crypto one
     expect(r.crossCheck?.selfReported).toBe(NODE); // the disagreeing self-report is surfaced, not obeyed
   });
@@ -125,7 +125,7 @@ describe('TrinityView (surface A)', () => {
   });
 
   test('a verified identity SHOWS its provenance — ruleset-attested (strongest) vs session-proven — never a bare claim', () => {
-    const attested: TrinityComposed = { ...base, sovereignSource: 'ruleset-signer' };
+    const attested: TrinityComposed = { ...base, sovereignSource: 'ruleset-attested' };
     const aHtml = renderToStaticMarkup(<TrinityView trinity={attested} nameOf={nameOf} />);
     expect(aHtml).toContain('ruleset-attested'); // the cryptographic ground truth is surfaced
     expect(aHtml).not.toContain('unverified');

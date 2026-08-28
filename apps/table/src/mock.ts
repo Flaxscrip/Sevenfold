@@ -477,9 +477,9 @@ export const mockSource: DataSource = {
       // (warden.sessionDid === the signet's identity === SEVENFOLD), which is exactly what
       // resolveTrinitySovereign() promotes to a proven source. So the identity is asserted, not caveated,
       // and the emissary's agreeing sovereignDid raises no cross-check. (Live, an agent whose session is its
-      // warden member ≠ its sovereign renders "identity unverified" until a Ruleset-signer source is wired.)
+      // warden member ≠ its sovereign renders "identity unverified" until a Ruleset-attested source is wired.)
       sovereignVerified: true,
-      sovereignSource: 'session', // shown as "✓ session-proven" (the ruleset-signer path is the strongest, exercised in tests)
+      sovereignSource: 'session', // shown as "✓ session-proven" (the ruleset-attested path is the strongest, exercised in tests)
       warden: { identity: { role: 'warden', name: 'hearthold-warden', did: SEVENFOLD }, nodeUrl: 'http://flaxlap.local:4222', dataFolder: '~/.hearthold/warden', classifier: 'quarantine', artefactCount: vault.length, delegationCount: delegations.length, serving: true, sessionDid: SEVENFOLD },
       signet: { identity: { role: 'sovereign', name: 'agent-signet', did: SEVENFOLD }, nodeUrl: 'didcomm', serving: true, pendingCount: 0, gateMode: 'agent' },
       emissary: { identity: { role: 'emissary', name: 'hearthold-emissary', did: 'demo:emissary-text' }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: SEVENFOLD, sovereignDid: SEVENFOLD, serving: true },
