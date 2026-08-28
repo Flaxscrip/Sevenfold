@@ -68,12 +68,12 @@ import { HEARTHOLD_SESSION_HEADER, requiredLevelFor, controlActionLabel } from '
 export type { TrinityStatus, TrinityRoleReachability, SignetStatus, WardenStatus } from '@hearthold/control-types';
 export { requiredLevelFor, controlActionLabel } from '@hearthold/control-types';
 
-// A THIRD reach outcome beyond up/down (Hearthold PR #38, `TrinityRoleReachability.didcommOnly`): an
-// agent-signet is DIDComm-only BY DESIGN — no HTTP status surface — so its probe "fails" without being down.
-// Until #38 merges into `@hearthold/control-types`, we carry the field locally (additive, optional); swap the
-// local widening for the native field when it lands. A `mismatch` reason marks a signet whose identity ≠ the
-// Trinity's Sovereign (a foreign signet the composition must NOT attribute).
-export type TrinityReach = import('@hearthold/control-types').TrinityRoleReachability & { didcommOnly?: boolean };
+// One Trinity role's reachability. `didcommOnly` (a THIRD outcome beyond up/down) is now NATIVE on
+// `TrinityRoleReachability` as of Hearthold PR #38 — an agent-signet is DIDComm-only BY DESIGN (no HTTP
+// status surface), so its probe "fails" without being down; a consumer MUST check `didcommOnly` BEFORE
+// `reachable`. This is a plain re-export alias (the local widening is gone). The `error` field also carries
+// our mismatch reason when a foreign signet (identity ≠ the Trinity's Sovereign) is excluded from composition.
+export type TrinityReach = import('@hearthold/control-types').TrinityRoleReachability;
 
 // Re-export the KB/Community view shape so the Communities UI imports it from one place (the Warden seam).
 export type { KbView } from '@hearthold/control-types';

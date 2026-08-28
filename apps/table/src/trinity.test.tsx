@@ -88,7 +88,7 @@ describe('TrinityView (surface A)', () => {
       signet: agentSignet(),
       reach: [
         { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
-        { role: 'signet', url: '', reachable: false, didcommOnly: true, did: 'did:cid:seven' } as never,
+        { role: 'signet', url: '', reachable: false, didcommOnly: true, did: 'did:cid:seven' }, // didcommOnly now native (PR #38)
         { role: 'emissary', url: 'x', reachable: true, did: 'did:cid:seven' },
       ],
     };
