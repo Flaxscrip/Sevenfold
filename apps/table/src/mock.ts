@@ -6,7 +6,7 @@
  */
 import { SENSITIVITY_NAMES, type ControlEvent, type SensitivityName, type VaultItem, type WardenSnapshot } from '@hearthold/control-types';
 
-import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, KbView, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem, TrinityStatus } from './warden';
+import type { AcceptCapabilityResponse, Alias, AuthorizeCapabilityResponse, CardFace, CardPassResponse, CardReceivedEvent, ClassifyResponse, CoSignApproval, DataSource, DelegationRecord, EmissaryPathInfo, FlowEvent, InvokeResponse, IssuedCard, JsonSchema, KbView, LineageNode, MarkClaimResult, MarkStatus, ReceiptRecord, RecallResultView, SchemaSummary, SpendApproval, SpendDecisionResponse, SpendReceipt, TriageItem, TrinityStatus, TrinityReach } from './warden';
 
 const nameOf = (s: number): SensitivityName => SENSITIVITY_NAMES[s] ?? 'SEALED';
 // UTF-8-safe base64 (btoa alone throws on non-Latin-1 chars like em-dashes), matching how the real
@@ -463,16 +463,20 @@ export const mockSource: DataSource = {
     // and controlAllowance is absent (root self-approves every act). This is the honest AI-Sovereign Trinity;
     // the human-Sovereign variant (gateMode:'human') is shown by the household mock (session.ts). All three
     // roles reachable in the mock. A real down role would carry reach.reachable:false + an error.
+    // My agent-signet is DIDComm-only BY DESIGN — no HTTP surface. Render "DIDComm-only" (healthy), never
+    // "down" (Hearthold PR #38). Its gateMode='agent'/root posture is carried on the signet status. (Typed as
+    // a const so didcommOnly rides through — TrinityStatus.reach is the base type until #38 lands.)
+    const reach: TrinityReach[] = [
+      { role: 'warden', url: 'mock://warden', reachable: true, did: SEVENFOLD },
+      { role: 'signet', url: 'mock://signet', reachable: false, didcommOnly: true, did: SEVENFOLD },
+      { role: 'emissary', url: 'mock://emissary', reachable: true, did: 'demo:emissary-text' },
+    ];
     return {
       sovereignDid: SEVENFOLD,
       warden: { identity: { role: 'warden', name: 'hearthold-warden', did: SEVENFOLD }, nodeUrl: 'http://flaxlap.local:4222', dataFolder: '~/.hearthold/warden', classifier: 'quarantine', artefactCount: vault.length, delegationCount: delegations.length, serving: true, sessionDid: SEVENFOLD },
       signet: { identity: { role: 'sovereign', name: 'agent-signet', did: SEVENFOLD }, nodeUrl: 'didcomm', serving: true, pendingCount: 0, gateMode: 'agent' },
       emissary: { identity: { role: 'emissary', name: 'hearthold-emissary', did: 'demo:emissary-text' }, nodeUrl: 'http://flaxlap.local:4222', wardenDid: SEVENFOLD, sovereignDid: SEVENFOLD, serving: true },
-      reach: [
-        { role: 'warden', url: 'mock://warden', reachable: true, did: SEVENFOLD },
-        { role: 'signet', url: 'mock://signet', reachable: true, did: SEVENFOLD },
-        { role: 'emissary', url: 'mock://emissary', reachable: true, did: 'demo:emissary-text' },
-      ],
+      reach,
     };
   },
   async acceptCard(credentialDid): Promise<void> {

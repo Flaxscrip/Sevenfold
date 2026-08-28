@@ -68,6 +68,13 @@ import { HEARTHOLD_SESSION_HEADER, requiredLevelFor, controlActionLabel } from '
 export type { TrinityStatus, TrinityRoleReachability, SignetStatus, WardenStatus } from '@hearthold/control-types';
 export { requiredLevelFor, controlActionLabel } from '@hearthold/control-types';
 
+// A THIRD reach outcome beyond up/down (Hearthold PR #38, `TrinityRoleReachability.didcommOnly`): an
+// agent-signet is DIDComm-only BY DESIGN — no HTTP status surface — so its probe "fails" without being down.
+// Until #38 merges into `@hearthold/control-types`, we carry the field locally (additive, optional); swap the
+// local widening for the native field when it lands. A `mismatch` reason marks a signet whose identity ≠ the
+// Trinity's Sovereign (a foreign signet the composition must NOT attribute).
+export type TrinityReach = import('@hearthold/control-types').TrinityRoleReachability & { didcommOnly?: boolean };
+
 // Re-export the KB/Community view shape so the Communities UI imports it from one place (the Warden seam).
 export type { KbView } from '@hearthold/control-types';
 
@@ -839,18 +846,34 @@ export const liveSource: DataSource = {
       }),
     );
     const byRole = <T,>(r: string): T | undefined => probes.find((p) => p.role === r)?.status as T | undefined;
-    const signet = byRole<SignetStatus>('signet');
+    const signetProbed = byRole<SignetStatus>('signet');
     const warden = byRole<WardenStatus>('warden');
     const emissary = byRole<EmissaryStatus>('emissary');
     // The Sovereign this Trinity serves: the Emissary's configured `sovereignDid` (WardenStatus carries only
     // the session's `sessionDid`, not the served Sovereign), else the Signet's own identity as a fallback.
-    const sovereignDid = emissary?.sovereignDid ?? signet?.identity.did;
+    const sovereignDid = emissary?.sovereignDid ?? signetProbed?.identity.did;
+    // ── THE COMPOSITION RULE (Hearthold canonical, flaxscrip-ruled 2026-08-28): bind the signet to
+    // `sovereignDid` by DID-EQUALITY, never by URL. A probed signet whose identity ≠ the Trinity's Sovereign
+    // is a FOREIGN signet (e.g. the node sovereign's HUMAN gate at :4361) — composing it would render a
+    // human proof-of-human gate over an agent's Trinity: the mixed-identity fabrication. So exclude it and
+    // render "gate unknown", never its gateMode. (An agent IS its own Sovereign; the node sovereign is its
+    // PARENT, not its Sovereign.) An agent's OWN signet is DIDComm-only — no HTTP — so it legitimately fails
+    // the probe; that's `didcommOnly`, not down.
+    const signetMatches = signetProbed && sovereignDid && signetProbed.identity.did === sovereignDid;
+    const signet = signetMatches ? signetProbed : undefined;
+    const reach: TrinityReach[] = probes.map((p) => {
+      if (p.role !== 'signet') return p.reach;
+      // A reachable-but-foreign signet: keep the reach entry (so the role shows), but flag the mismatch and
+      // withhold the status → the Signet card renders "gate unknown", not the foreign gate.
+      if (p.status && !signetMatches) return { ...p.reach, reachable: false, error: `identity ${String(p.reach.did).slice(-8)} ≠ this Sovereign — not this Trinity's signet` };
+      return p.reach;
+    });
     return {
       ...(sovereignDid ? { sovereignDid } : {}),
       ...(warden ? { warden } : {}),
       ...(signet ? { signet } : {}),
       ...(emissary ? { emissary } : {}),
-      reach: probes.map((p) => p.reach),
+      reach,
     } satisfies TrinityStatus;
   },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so

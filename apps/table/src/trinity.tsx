@@ -14,7 +14,7 @@
  *  - `tierForSensitivity(sensitivity)` — the 3-band Tier-2 ladder via the exported `requiredLevelFor`.
  *  - `TrinityView` — surface A: the Sovereign's Warden · Signet · Emissary, each up/down from `reach[]`.
  */
-import type { SignetStatus, TrinityStatus, TrinityRoleReachability } from './warden';
+import type { SignetStatus, TrinityStatus, TrinityReach } from './warden';
 import { requiredLevelFor, controlActionLabel } from './warden';
 
 // ── Shared authority helpers (surfaces A, B, C) ──────────────────────────────────────────────────────
@@ -82,33 +82,47 @@ const shortDid = (d: string): string => (d.startsWith('did:cid:') && d.length > 
 function RoleCard({
   role,
   reachable,
+  didcommOnly,
   error,
   did,
   children,
 }: {
   role: string;
   reachable: boolean;
+  /** A THIRD outcome beyond up/down — DIDComm-only by design (an agent-signet). Checked BEFORE `reachable`:
+   *  it's HEALTHY, never "down" (Hearthold PR #38 — rendering it down is the "healthy reported as failed" bug). */
+  didcommOnly?: boolean;
   error?: string;
   did?: string;
   children?: React.ReactNode;
 }): React.JSX.Element {
+  const state = didcommOnly ? 'didcomm' : reachable ? 'up' : 'down';
   return (
-    <div className={`tri-role ${reachable ? '' : 'down'}`.trim()}>
+    <div className={`tri-role ${state === 'down' ? 'down' : ''}`.trim()}>
       <div className="tri-role-head">
         <span className="tri-role-name">{role}</span>
-        <span className={`tri-reach ${reachable ? 'up' : 'down'}`}>{reachable ? '● up' : '○ down'}</span>
+        <span className={`tri-reach ${state}`}>{state === 'didcomm' ? '◈ DIDComm-only' : state === 'up' ? '● up' : '○ down'}</span>
       </div>
       {did && <div className="tri-role-did" title={did}>{shortDid(did)}</div>}
-      {reachable ? children : <div className="tri-role-error">{error ?? 'no response'}</div>}
+      {didcommOnly ? (
+        <div className="tri-detail">
+          <div className="tri-sub">serves over DIDComm — no HTTP status surface (posture read elsewhere)</div>
+          {children}
+        </div>
+      ) : reachable ? (
+        children
+      ) : (
+        <div className="tri-role-error">{error ?? 'no response'}</div>
+      )}
     </div>
   );
 }
 
-function SignetCard({ signet, reach }: { signet: SignetStatus | undefined; reach: { reachable: boolean; error?: string; did?: string } }): React.JSX.Element {
+function SignetCard({ signet, reach }: { signet: SignetStatus | undefined; reach: TrinityReach }): React.JSX.Element {
   const gate = gateDescriptor(signet);
   const posture = signet ? signetPosture(signet) : null;
   return (
-    <RoleCard role="Signet" reachable={reach.reachable} error={reach.error} did={reach.did}>
+    <RoleCard role="Signet" reachable={reach.reachable} didcommOnly={reach.didcommOnly} error={reach.error} did={reach.did}>
       <div className={`tri-gate gate-${gate.mode}`}>{gate.label}</div>
       {signet?.gateMode === 'human' && <div className="tri-posture">a person PINs each control act; the level scales with sensitivity (SEALED → level 2)</div>}
       {posture && (
@@ -139,9 +153,11 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null
       </section>
     );
   }
-  const reachOf = (role: TrinityRoleReachability['role']): TrinityRoleReachability =>
+  const reachOf = (role: TrinityReach['role']): TrinityReach =>
     trinity.reach.find((r) => r.role === role) ?? { role, url: '', reachable: false };
-  const isHuman = trinity.signet?.gateMode === 'human';
+  // THREE-way, read from the signet's gate — never asserted. When the signet is withheld/unreadable we do NOT
+  // claim human OR AI (that would be inventing an authority nature we can't read); we say "Sovereign".
+  const kind: 'human' | 'ai' | 'unknown' = trinity.signet?.gateMode === 'human' ? 'human' : trinity.signet?.gateMode === 'agent' ? 'ai' : 'unknown';
 
   return (
     <section className="trinity">
@@ -152,15 +168,15 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null
           not the tools but the <em>authority</em> behind the Signet.{' '}
           {trinity.sovereignDid && (
             <>
-              This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity — {isHuman ? 'a' : 'an'}{' '}
-              <b>{isHuman ? 'human' : 'AI'} Sovereign</b>.
+              This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity —{' '}
+              {kind === 'human' ? <>a <b>human Sovereign</b>.</> : kind === 'ai' ? <>an <b>AI Sovereign</b>.</> : <>a <b>Sovereign</b> (gate not readable here).</>}
             </>
           )}
         </p>
       </div>
 
       <div className="tri-roles">
-        <RoleCard role="Warden" reachable={reachOf('warden').reachable} error={reachOf('warden').error} did={reachOf('warden').did}>
+        <RoleCard role="Warden" reachable={reachOf('warden').reachable} didcommOnly={reachOf('warden').didcommOnly} error={reachOf('warden').error} did={reachOf('warden').did}>
           {trinity.warden && (
             <div className="tri-detail">
               <div>{trinity.warden.serving ? 'serving' : 'offline'}</div>
@@ -172,7 +188,7 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null
 
         <SignetCard signet={trinity.signet} reach={reachOf('signet')} />
 
-        <RoleCard role="Emissary" reachable={reachOf('emissary').reachable} error={reachOf('emissary').error} did={reachOf('emissary').did}>
+        <RoleCard role="Emissary" reachable={reachOf('emissary').reachable} didcommOnly={reachOf('emissary').didcommOnly} error={reachOf('emissary').error} did={reachOf('emissary').did}>
           {trinity.emissary && (
             <div className="tri-detail">
               <div>{trinity.emissary.serving ? 'serving' : 'offline'}</div>

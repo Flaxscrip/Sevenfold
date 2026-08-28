@@ -80,4 +80,49 @@ describe('TrinityView (surface A)', () => {
     expect(html).toMatch(/tri-gate gate-human/);
     expect(html).not.toMatch(/tri-gate gate-agent/);
   });
+
+  test('DIDComm-only signet renders "DIDComm-only" (healthy), NEVER "down" — Hearthold PR #38', () => {
+    // My agent-signet: no HTTP surface, so reach.reachable=false BUT didcommOnly=true. Must read healthy.
+    const t: TrinityStatus = {
+      ...base,
+      signet: agentSignet(),
+      reach: [
+        { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
+        { role: 'signet', url: '', reachable: false, didcommOnly: true, did: 'did:cid:seven' } as never,
+        { role: 'emissary', url: 'x', reachable: true, did: 'did:cid:seven' },
+      ],
+    };
+    const html = renderToStaticMarkup(<TrinityView trinity={t} nameOf={nameOf} />);
+    expect(html).toContain('DIDComm-only');
+    // the signet card must NOT render as down for a didcommOnly role (healthy-reported-as-failed is the bug)
+    expect(html).not.toMatch(/tri-reach down[\s\S]*Signet/);
+  });
+});
+
+describe('bind-by-DID composition rule (the mixed-identity guard)', () => {
+  // The rule is enforced in warden.ts trinity(): a probed signet whose identity ≠ sovereignDid is FOREIGN
+  // (e.g. the node sovereign's human gate) and MUST NOT be composed — else an agent Trinity renders a human
+  // gate. Here we assert the VIEW honors an already-excluded signet: no signet status ⇒ NO borrowed gate,
+  // the mismatch reason is surfaced, and the Sovereign stays labeled by its own DID — never flipped to human
+  // by a stranger's gate. (The composition-side exclusion is exercised against the live node.)
+  test('an excluded/foreign signet (no status) never lends a borrowed gate, and surfaces the mismatch', () => {
+    const t: TrinityStatus = {
+      sovereignDid: 'did:cid:seven', // an AI agent Sovereign
+      warden: { identity: { role: 'warden', name: 'w', did: 'did:cid:seven' }, nodeUrl: 'x', dataFolder: 'x', classifier: 'x', serving: true },
+      // signet WITHHELD by the bind-by-DID rule (the reachable one was the node sovereign, …ij3ufa ≠ seven)
+      reach: [
+        { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
+        { role: 'signet', url: 'x', reachable: false, error: 'identity …4sjij3ufa ≠ this Sovereign — not this Trinity’s signet' },
+        { role: 'emissary', url: 'x', reachable: true, did: 'did:cid:seven' },
+      ],
+    };
+    const html = renderToStaticMarkup(<TrinityView trinity={t} nameOf={nameOf} />);
+    // THE INVARIANT: a withheld/foreign signet NEVER lends its gate to this Trinity.
+    expect(html).not.toMatch(/gate-human|gate-agent/); // no borrowed gate chip at all
+    expect(html).toContain('not this'); // the mismatch reason is surfaced honestly (identity ≠ this Sovereign)
+    // with the gate withheld we DON'T assert human OR AI — the honest label is "gate not readable", never a
+    // flip to human by a stranger's gate (and never a fabricated "AI" we couldn't actually read)
+    expect(html).toContain('gate not readable');
+    expect(html).not.toContain('human Sovereign');
+  });
 });
