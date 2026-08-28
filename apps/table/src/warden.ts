@@ -75,6 +75,90 @@ export { requiredLevelFor, controlActionLabel } from '@hearthold/control-types';
 // our mismatch reason when a foreign signet (identity ≠ the Trinity's Sovereign) is excluded from composition.
 export type TrinityReach = import('@hearthold/control-types').TrinityRoleReachability;
 
+// The composed Trinity as the Table renders it: the canonical `TrinityStatus` plus two CLIENT-LOCAL fields
+// that carry the #40 source-of-record decision (they are NOT part of the shared wire shape). `trinity()`
+// returns this; the wire/`satisfies TrinityStatus` payload is a strict subset.
+export type TrinityComposed = import('@hearthold/control-types').TrinityStatus & {
+  /** #40: did `sovereignDid` come from a PROVEN source (the authenticated session IS the Sovereign; ultimately
+   *  the Ruleset signer) — or a self-reported one (unverified)? Governs whether the header asserts the identity. */
+  sovereignVerified?: boolean;
+  /** #40 cross-check: a self-reported sovereignDid (emissary/warden config) that DISAGREES with the record.
+   *  Surfaced as the agent's likely misprovisioning — NEVER used to exclude a signet whose identity is the record. */
+  sovereignCrossCheck?: { selfReported: string; note: string };
+};
+
+/** The #40 source-of-record decision for a Trinity's Sovereign, as a PURE function so it is unit-testable
+ *  without mocking the three status probes. PRECEDENCE (strongest first):
+ *    1. PROVEN — the authenticated session when it IS the Sovereign (`sessionDid === signetId`); ultimately
+ *       the Ruleset signer (not yet wired here). Only a proven source may EXCLUDE a signet.
+ *    2. SELF-REPORTED — emissary/warden `sovereignDid`: display hint + CROSS-CHECK only, never the authority.
+ *  Absent a proven source we DO NOT exclude a signet on a self-report disagreement (that was the pre-#40 bug
+ *  that flipped a correct signet to "foreign"); we take the signet's own identity as the record, render it
+ *  UNVERIFIED, and SURFACE any self-report disagreement as the agent's misprovisioning. */
+export interface SovereignResolution {
+  /** The Sovereign DID of record (undefined only if nothing answered). */
+  sovereignDid?: string;
+  /** True only when sourced from a proven signal; false when it is a self-report / the signet's own claim. */
+  sovereignVerified: boolean;
+  /** Whether the probed signet is composed into the Trinity. Excluded ONLY as a real foreign signet vs a proven Sovereign. */
+  signetIncluded: boolean;
+  /** When a signet is excluded (proven mismatch), the reason to show on its reach entry. */
+  excludedReason?: string;
+  /** A self-report that disagrees with the record — surfaced, not acted on by exclusion. */
+  crossCheck?: { selfReported: string; note: string };
+}
+export function resolveTrinitySovereign(args: {
+  signetId?: string;
+  sessionDid?: string;
+  selfReported?: string;
+}): SovereignResolution {
+  const { signetId, sessionDid, selfReported } = args;
+  const tail = (d?: string): string => (d ? `…${d.slice(-8)}` : 'unknown');
+  // PROVEN today = an authenticated session that IS the Sovereign itself (its session DID equals the signet's
+  // sovereign identity). For an agent whose session authenticates as its warden member (member ≠ sovereign),
+  // this is correctly absent until a Ruleset-signer-attested source is wired (Hearthold follow-up). Kept as an
+  // INDEPENDENT input (not the signet's own claim) so it can genuinely exclude a foreign signet when present.
+  const proven = sessionDid && signetId && sessionDid === signetId ? sessionDid : undefined;
+  if (proven) {
+    // Authority is proven. A signet matches iff its identity equals the proven Sovereign; anything else is a
+    // genuinely foreign signet and IS excluded. A disagreeing self-report is the agent's misprovisioning.
+    const signetIncluded = signetId === proven;
+    return {
+      sovereignDid: proven,
+      sovereignVerified: true,
+      signetIncluded,
+      ...(signetIncluded ? {} : { excludedReason: `identity ${tail(signetId)} ≠ the proven Sovereign — not this Trinity's signet` }),
+      ...(selfReported && selfReported !== proven
+        ? { crossCheck: { selfReported, note: `a self-reported Sovereign (${tail(selfReported)}) differs from the proven session` } }
+        : {}),
+    };
+  }
+  // NO proven source. Two self-reported candidates can exist — the signet's own identity, and an
+  // emissary/warden `sovereignDid`. Neither is authoritative, so:
+  if (signetId && selfReported && signetId !== selfReported) {
+    // They DISAGREE and there is no proven arbiter. This is genuinely unadjudicable: it could be a
+    // misprovisioned emissary (a correct signet) OR a signet pointed at the wrong identity (e.g. SIGNET_URL at
+    // the node's human gate) — the Table cannot tell them apart. So assert NEITHER as the Sovereign and show
+    // NEITHER gate as authoritative (signetIncluded:false → gate-unknown, but NOT marked "down"/foreign), and
+    // surface both. Safe against BOTH fabrication (never renders a stranger's gate) and false exclusion (never
+    // declares a correct signet "foreign" on a self-report alone — the pre-#40 bug).
+    return {
+      sovereignVerified: false,
+      signetIncluded: false,
+      crossCheck: { selfReported, note: `the signet (${tail(signetId)}) and the emissary (${tail(selfReported)}) disagree on the Sovereign — unproven, cannot confirm either` },
+    };
+  }
+  // They AGREE, or only one source answered: take it as the record but render UNVERIFIED (two concurring
+  // self-reports are still not cryptographic proof). Include whatever signet answered — we never exclude
+  // without a proven source.
+  const record = signetId ?? selfReported;
+  return {
+    sovereignDid: record,
+    sovereignVerified: false,
+    signetIncluded: !!signetId,
+  };
+}
+
 // Re-export the KB/Community view shape so the Communities UI imports it from one place (the Warden seam).
 export type { KbView } from '@hearthold/control-types';
 
@@ -442,7 +526,7 @@ export interface DataSource {
    *  not absent; each per-role status is present only when that role answered. The Signet's `gateMode` +
    *  `controlAllowance` are the authoritative posture (human PIN vs agent self-approval) — read here, not from
    *  `whoami`. "Unify the door, never the authority." */
-  trinity(): Promise<TrinityStatus>;
+  trinity(): Promise<TrinityComposed>;
   /** Subscribe to the control daemon's SSE stream; returns an unsubscribe fn. */
   subscribe(onEvent: (e: ControlEvent) => void): () => void;
   /** Subscribe to the WATCH's SSE stream (`<watch>/api/events`, channels `flow`/`lineage`) — fires `onTick` on each
@@ -849,32 +933,37 @@ export const liveSource: DataSource = {
     const signetProbed = byRole<SignetStatus>('signet');
     const warden = byRole<WardenStatus>('warden');
     const emissary = byRole<EmissaryStatus>('emissary');
-    // The Sovereign this Trinity serves: the Emissary's configured `sovereignDid` (WardenStatus carries only
-    // the session's `sessionDid`, not the served Sovereign), else the Signet's own identity as a fallback.
-    const sovereignDid = emissary?.sovereignDid ?? signetProbed?.identity.did;
-    // ── THE COMPOSITION RULE (Hearthold canonical, flaxscrip-ruled 2026-08-28): bind the signet to
-    // `sovereignDid` by DID-EQUALITY, never by URL. A probed signet whose identity ≠ the Trinity's Sovereign
-    // is a FOREIGN signet (e.g. the node sovereign's HUMAN gate at :4361) — composing it would render a
-    // human proof-of-human gate over an agent's Trinity: the mixed-identity fabrication. So exclude it and
-    // render "gate unknown", never its gateMode. (An agent IS its own Sovereign; the node sovereign is its
-    // PARENT, not its Sovereign.) An agent's OWN signet is DIDComm-only — no HTTP — so it legitimately fails
-    // the probe; that's `didcommOnly`, not down.
-    const signetMatches = signetProbed && sovereignDid && signetProbed.identity.did === sovereignDid;
-    const signet = signetMatches ? signetProbed : undefined;
+    // ── SOURCE-OF-RECORD (Hearthold PR #40): PROVEN > SELF-REPORTED. The signet is bound by DID-equality to
+    // the Sovereign of record — but which source defines that Sovereign is load-bearing. A world-facing
+    // agent's self-report (emissary/warden `sovereignDid`) is UNAUTHENTICATED config: hint + cross-check
+    // only, never the authority — making it the authority is exactly what flipped our correct signet to
+    // "foreign" when one config value was wrong. So only a PROVEN source (the authenticated session that IS
+    // the Sovereign; ultimately the Ruleset signer) may EXCLUDE a signet; absent that we take the signet's
+    // own identity as the record, render it UNVERIFIED, and SURFACE any self-report disagreement rather than
+    // excluding. (An agent's OWN signet is DIDComm-only — no HTTP — so a failed probe is `didcommOnly`, not down.)
+    const resolved = resolveTrinitySovereign({
+      signetId: signetProbed?.identity.did,
+      sessionDid: warden?.sessionDid,
+      selfReported: emissary?.sovereignDid ?? warden?.sovereignDid,
+    });
+    const signet = resolved.signetIncluded ? signetProbed : undefined;
     const reach: TrinityReach[] = probes.map((p) => {
       if (p.role !== 'signet') return p.reach;
-      // A reachable-but-foreign signet: keep the reach entry (so the role shows), but flag the mismatch and
-      // withhold the status → the Signet card renders "gate unknown", not the foreign gate.
-      if (p.status && !signetMatches) return { ...p.reach, reachable: false, error: `identity ${String(p.reach.did).slice(-8)} ≠ this Sovereign — not this Trinity's signet` };
+      // Mark the signet reach down-with-reason ONLY when it is a real foreign signet excluded vs a PROVEN
+      // Sovereign. In the unverified case we keep the signet's real reach (up / didcommOnly) — a self-report
+      // disagreement is surfaced via `sovereignCrossCheck`, not by demoting the signet to "down".
+      if (p.status && !resolved.signetIncluded && resolved.excludedReason) return { ...p.reach, reachable: false, error: resolved.excludedReason };
       return p.reach;
     });
     return {
-      ...(sovereignDid ? { sovereignDid } : {}),
+      ...(resolved.sovereignDid ? { sovereignDid: resolved.sovereignDid } : {}),
+      sovereignVerified: resolved.sovereignVerified,
+      ...(resolved.crossCheck ? { sovereignCrossCheck: resolved.crossCheck } : {}),
       ...(warden ? { warden } : {}),
       ...(signet ? { signet } : {}),
       ...(emissary ? { emissary } : {}),
       reach,
-    } satisfies TrinityStatus;
+    } satisfies TrinityComposed;
   },
   // The live stream is consumed with `fetch`, not `EventSource` — `fetch` can set X-Hearthold-Session, so
   // the server delivers this member's OWN owner-scoped (private) frames, not just broadcasts (Hearthold

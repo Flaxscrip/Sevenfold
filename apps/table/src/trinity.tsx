@@ -14,7 +14,7 @@
  *  - `tierForSensitivity(sensitivity)` — the 3-band Tier-2 ladder via the exported `requiredLevelFor`.
  *  - `TrinityView` — surface A: the Sovereign's Warden · Signet · Emissary, each up/down from `reach[]`.
  */
-import type { SignetStatus, TrinityStatus, TrinityReach } from './warden';
+import type { SignetStatus, TrinityComposed, TrinityReach } from './warden';
 import { requiredLevelFor, controlActionLabel } from './warden';
 
 // ── Shared authority helpers (surfaces A, B, C) ──────────────────────────────────────────────────────
@@ -142,7 +142,7 @@ function SignetCard({ signet, reach }: { signet: SignetStatus | undefined; reach
   );
 }
 
-export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null; nameOf: (did: string) => string }): React.JSX.Element {
+export function TrinityView({ trinity, nameOf }: { trinity: TrinityComposed | null; nameOf: (did: string) => string }): React.JSX.Element {
   if (!trinity) {
     return (
       <section className="trinity">
@@ -158,6 +158,11 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null
   // THREE-way, read from the signet's gate — never asserted. When the signet is withheld/unreadable we do NOT
   // claim human OR AI (that would be inventing an authority nature we can't read); we say "Sovereign".
   const kind: 'human' | 'ai' | 'unknown' = trinity.signet?.gateMode === 'human' ? 'human' : trinity.signet?.gateMode === 'agent' ? 'ai' : 'unknown';
+  // #40: the GATE KIND is read straight from the signet, but the sovereign IDENTITY is only asserted when it
+  // came from a proven source. Unverified ⇒ we still name the gate kind (it's directly read) but caveat that
+  // the DID is not cryptographically proven — never a bare confident identity claim off self-reported config.
+  const verified = trinity.sovereignVerified === true;
+  const kindNoun = kind === 'human' ? <>a <b>human Sovereign</b></> : kind === 'ai' ? <>an <b>AI Sovereign</b></> : <>a <b>Sovereign</b></>;
 
   return (
     <section className="trinity">
@@ -166,11 +171,18 @@ export function TrinityView({ trinity, nameOf }: { trinity: TrinityStatus | null
         <p className="dash-lead">
           Every Sovereign — human or AI — holds the same three services and uses the same Table. What differs is
           not the tools but the <em>authority</em> behind the Signet.{' '}
-          {trinity.sovereignDid && (
+          {trinity.sovereignDid ? (
             <>
-              This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity —{' '}
-              {kind === 'human' ? <>a <b>human Sovereign</b>.</> : kind === 'ai' ? <>an <b>AI Sovereign</b>.</> : <>a <b>Sovereign</b> (gate not readable here).</>}
+              This is <b title={trinity.sovereignDid}>{nameOf(trinity.sovereignDid)}</b>’s Trinity — {kindNoun}
+              {verified ? '.' : kind === 'unknown' ? <> <span className="tri-unverified">(unverified)</span>.</> : <> <span className="tri-unverified">(identity unverified)</span>.</>}
             </>
+          ) : (
+            trinity.sovereignCrossCheck && <>This Trinity’s <span className="tri-unverified">Sovereign is unconfirmed</span>.</>
+          )}
+          {trinity.sovereignCrossCheck && (
+            <span className="tri-crosscheck" title={trinity.sovereignCrossCheck.selfReported}>
+              ⚠ cross-check: {trinity.sovereignCrossCheck.note}.
+            </span>
           )}
         </p>
       </div>

@@ -430,6 +430,10 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .tri-gate.gate-human { color: var(--gate-human); }
 .tri-gate.gate-agent { color: var(--gate-agent); }
 .tri-gate.gate-unknown { color: var(--ink-dim); }
+/* #40: the sovereign identity is named but not cryptographically proven — a quiet caveat, not an alarm. */
+.tri-unverified { color: var(--ink-dim); font-style: italic; font-weight: 600; }
+/* #40: a self-report disagrees with the record — surfaced as likely misprovisioning (never a silent exclusion). */
+.tri-crosscheck { display: block; margin-top: 6px; font-size: 12px; color: var(--gate-agent); line-height: 1.45; }
 .tri-posture { font-size: 11px; color: var(--ink-dim); line-height: 1.45; }
 .tri-posture.posture-child-unbound { color: var(--gate-agent); }
 .tri-actions { margin: 4px 0 0; padding-left: 16px; font-size: 10px; }

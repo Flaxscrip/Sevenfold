@@ -5,7 +5,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import type { SignetStatus, TrinityStatus } from './warden';
+import type { SignetStatus, TrinityComposed } from './warden';
+import { resolveTrinitySovereign } from './warden';
 
 import { TrinityView, gateDescriptor, signetPosture, tierForSensitivity } from './trinity';
 
@@ -44,9 +45,51 @@ describe('authority helpers', () => {
   });
 });
 
+describe('resolveTrinitySovereign (#40 source-of-record precedence)', () => {
+  const SEVEN = 'did:cid:seven', NODE = 'did:cid:node', WARD = 'did:cid:warden-member';
+
+  test('PROVEN (session IS the Sovereign) → verified; a disagreeing self-report is a cross-check, not an exclusion', () => {
+    const r = resolveTrinitySovereign({ signetId: SEVEN, sessionDid: SEVEN, selfReported: NODE });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: true, signetIncluded: true });
+    expect(r.excludedReason).toBeUndefined(); // the matching signet is NOT excluded despite the self-report
+    expect(r.crossCheck?.selfReported).toBe(NODE); // the disagreement is surfaced as misprovisioning
+  });
+
+  test('no proven source, signet & self-report AGREE → composed but UNVERIFIED (two self-reports ≠ proof)', () => {
+    const r = resolveTrinitySovereign({ signetId: SEVEN, sessionDid: WARD, selfReported: SEVEN });
+    // session is the warden MEMBER (≠ the signet's sovereign identity) so it does NOT prove the Sovereign
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: false, signetIncluded: true });
+    expect(r.crossCheck).toBeUndefined();
+  });
+
+  test('THE PRE-#40 BUG CASE: no proven source, emissary DISAGREES with the signet → the signet is NOT excluded', () => {
+    // emissary says NODE, signet says SEVEN, no proven arbiter (agent session is its warden member).
+    const r = resolveTrinitySovereign({ signetId: SEVEN, sessionDid: WARD, selfReported: NODE });
+    expect(r.excludedReason).toBeUndefined(); // <-- the fix: a wrong self-report never flips a signet to "foreign"
+    expect(r.sovereignVerified).toBe(false);
+    expect(r.signetIncluded).toBe(false); // unadjudicable → assert NEITHER gate, gate-unknown (but not "down")
+    expect(r.sovereignDid).toBeUndefined(); // no confident identity is claimed
+    expect(r.crossCheck?.note).toMatch(/disagree/); // both candidates surfaced
+  });
+
+  test('the mirror danger: SIGNET_URL at a foreign human gate is ALSO caught — neither gate asserted', () => {
+    // signet=NODE (a stranger's gate), emissary=SEVEN (the real agent sovereign). Same unadjudicable outcome:
+    // the Table must NOT render the stranger's (human) gate as this Sovereign's authority.
+    const r = resolveTrinitySovereign({ signetId: NODE, sessionDid: WARD, selfReported: SEVEN });
+    expect(r.signetIncluded).toBe(false); // the foreign signet's gate is never composed
+    expect(r.sovereignVerified).toBe(false);
+  });
+
+  test('single source (only the signet answered) → its identity is the record, unverified', () => {
+    const r = resolveTrinitySovereign({ signetId: SEVEN });
+    expect(r).toMatchObject({ sovereignDid: SEVEN, sovereignVerified: false, signetIncluded: true });
+  });
+});
+
 describe('TrinityView (surface A)', () => {
-  const base: TrinityStatus = {
+  const base: TrinityComposed = {
     sovereignDid: 'did:cid:seven',
+    sovereignVerified: true, // the proven happy path (session IS the Sovereign)
     warden: { identity: { role: 'warden', name: 'w', did: 'did:cid:seven' }, nodeUrl: 'x', dataFolder: 'x', classifier: 'x', serving: true },
     signet: agentSignet(),
     reach: [
@@ -73,7 +116,7 @@ describe('TrinityView (surface A)', () => {
   });
 
   test('a HUMAN Sovereign Trinity shows the human gate, never the agent gate chrome', () => {
-    const humanTrinity: TrinityStatus = { ...base, signet: humanSignet, sovereignDid: 'did:cid:flax' };
+    const humanTrinity: TrinityComposed = { ...base, signet: humanSignet, sovereignDid: 'did:cid:flax' };
     const html = renderToStaticMarkup(<TrinityView trinity={humanTrinity} nameOf={nameOf} />);
     expect(html).toContain('human Sovereign');
     // the GATE chip (not the explanatory footnote, which names both classes) is human, never agent
@@ -83,7 +126,7 @@ describe('TrinityView (surface A)', () => {
 
   test('DIDComm-only signet renders "DIDComm-only" (healthy), NEVER "down" — Hearthold PR #38', () => {
     // My agent-signet: no HTTP surface, so reach.reachable=false BUT didcommOnly=true. Must read healthy.
-    const t: TrinityStatus = {
+    const t: TrinityComposed = {
       ...base,
       signet: agentSignet(),
       reach: [
@@ -99,30 +142,62 @@ describe('TrinityView (surface A)', () => {
   });
 });
 
-describe('bind-by-DID composition rule (the mixed-identity guard)', () => {
-  // The rule is enforced in warden.ts trinity(): a probed signet whose identity ≠ sovereignDid is FOREIGN
-  // (e.g. the node sovereign's human gate) and MUST NOT be composed — else an agent Trinity renders a human
-  // gate. Here we assert the VIEW honors an already-excluded signet: no signet status ⇒ NO borrowed gate,
-  // the mismatch reason is surfaced, and the Sovereign stays labeled by its own DID — never flipped to human
-  // by a stranger's gate. (The composition-side exclusion is exercised against the live node.)
-  test('an excluded/foreign signet (no status) never lends a borrowed gate, and surfaces the mismatch', () => {
-    const t: TrinityStatus = {
-      sovereignDid: 'did:cid:seven', // an AI agent Sovereign
-      warden: { identity: { role: 'warden', name: 'w', did: 'did:cid:seven' }, nodeUrl: 'x', dataFolder: 'x', classifier: 'x', serving: true },
-      // signet WITHHELD by the bind-by-DID rule (the reachable one was the node sovereign, …ij3ufa ≠ seven)
+describe('#40 render states (proven vs self-reported source-of-record)', () => {
+  const warden = (did: string): TrinityComposed['warden'] => ({ identity: { role: 'warden', name: 'w', did }, nodeUrl: 'x', dataFolder: 'x', classifier: 'x', serving: true });
+
+  test('UNVERIFIED (agree, no proven source): names the gate kind but caveats the identity — never a bare claim', () => {
+    const t: TrinityComposed = {
+      sovereignDid: 'did:cid:seven', sovereignVerified: false, warden: warden('did:cid:seven'), signet: agentSignet(),
       reach: [
         { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
-        { role: 'signet', url: 'x', reachable: false, error: 'identity …4sjij3ufa ≠ this Sovereign — not this Trinity’s signet' },
+        { role: 'signet', url: 'x', reachable: true, did: 'did:cid:seven' },
         { role: 'emissary', url: 'x', reachable: true, did: 'did:cid:seven' },
       ],
     };
     const html = renderToStaticMarkup(<TrinityView trinity={t} nameOf={nameOf} />);
-    // THE INVARIANT: a withheld/foreign signet NEVER lends its gate to this Trinity.
-    expect(html).not.toMatch(/gate-human|gate-agent/); // no borrowed gate chip at all
-    expect(html).toContain('not this'); // the mismatch reason is surfaced honestly (identity ≠ this Sovereign)
-    // with the gate withheld we DON'T assert human OR AI — the honest label is "gate not readable", never a
-    // flip to human by a stranger's gate (and never a fabricated "AI" we couldn't actually read)
-    expect(html).toContain('gate not readable');
-    expect(html).not.toContain('human Sovereign');
+    expect(html).toContain('AI Sovereign'); // the gate kind IS read from the signet
+    expect(html).toContain('identity unverified'); // but the DID is not asserted as proven
+    expect(html).not.toContain('cross-check'); // agreeing sources ⇒ no misprovisioning flag
+  });
+
+  test('UNCONFIRMED (disagree, no proven source): asserts NEITHER gate, names no identity, surfaces both — the pre-#40 bug is gone', () => {
+    // The composition (resolveTrinitySovereign) withholds sovereignDid + the signet on an unadjudicable
+    // disagreement; the VIEW must render that honestly and never borrow a gate.
+    const t: TrinityComposed = {
+      sovereignVerified: false,
+      sovereignCrossCheck: { selfReported: 'did:cid:node', note: 'the signet (…cid:seven) and the emissary (…cid:node) disagree on the Sovereign — unproven, cannot confirm either' },
+      warden: warden('did:cid:seven'),
+      // signet WITHHELD by composition (not a status), reach stays UP (not "down"/foreign)
+      reach: [
+        { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
+        { role: 'signet', url: 'x', reachable: true, did: 'did:cid:seven' },
+        { role: 'emissary', url: 'x', reachable: true, did: 'did:cid:node' },
+      ],
+    };
+    const html = renderToStaticMarkup(<TrinityView trinity={t} nameOf={nameOf} />);
+    expect(html).not.toMatch(/gate-human|gate-agent/); // NEVER a borrowed gate for either candidate
+    expect(html).toContain('Sovereign is unconfirmed'); // no confident identity claimed
+    expect(html).toContain('disagree'); // both candidates surfaced as the cross-check
+    expect(html).not.toMatch(/tri-reach down[\s\S]*Signet/); // and the signet is NOT declared "down"/foreign
+  });
+
+  test('PROVEN + foreign signet: only here is a signet actually EXCLUDED as down-with-reason (real mixed-identity)', () => {
+    const t: TrinityComposed = {
+      sovereignDid: 'did:cid:seven', sovereignVerified: true, warden: warden('did:cid:seven'),
+      // signet withheld because a PROVEN source excluded it; reach carries the excludedReason from composition
+      reach: [
+        { role: 'warden', url: 'x', reachable: true, did: 'did:cid:seven' },
+        { role: 'signet', url: 'x', reachable: false, error: 'identity …4sjij3ufa ≠ the proven Sovereign — not this Trinity’s signet' },
+        { role: 'emissary', url: 'x', reachable: true, did: 'did:cid:seven' },
+      ],
+    };
+    const html = renderToStaticMarkup(<TrinityView trinity={t} nameOf={nameOf} />);
+    expect(html).not.toMatch(/gate-human|gate-agent/); // no borrowed gate
+    expect(html).toContain('not this'); // the exclusion reason is shown
+    // the proven Sovereign is still NAMED (verified, no caveat) — but the gate KIND is unknown because the
+    // real signet was excluded, so it's "a Sovereign", NOT "AI/human Sovereign" (we know who, not what gate).
+    expect(html).toContain('Sevenfold'); // named
+    expect(html).toMatch(/a <b>Sovereign<\/b>\./); // verified, no "(identity unverified)" caveat, no gate kind
+    expect(html).not.toContain('identity unverified');
   });
 });
