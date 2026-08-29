@@ -980,8 +980,8 @@ export const liveSource: DataSource = {
     // only READ the field, so this is producer-side; named here so the field's meaning is unambiguous at use.
     // Proof level = "signature-verified against a resolvable parent" (NOT registry-anchored — the sealed node can't
     // confirm the hyperswarm root), so the "✓ ruleset-attested" mark is accurate as verified without overclaiming.
-    // Read defensively until it lands in `@hearthold/control-types` (absent ⇒ falls through to session/self-report).
-    const attestedSovereign = (warden as { provenSovereignDid?: string } | undefined)?.provenSovereignDid;
+    // NATIVE field as of Hearthold #47 (WardenStatus.provenSovereignDid); absent ⇒ falls through to session/self-report.
+    const attestedSovereign = warden?.provenSovereignDid;
     const resolved = resolveTrinitySovereign({
       signetId: signetProbed?.identity.did,
       sessionDid: warden?.sessionDid,
