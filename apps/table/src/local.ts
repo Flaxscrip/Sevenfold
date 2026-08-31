@@ -11,7 +11,7 @@
 import type { Deck } from '@sevenfold/cardstock/deck';
 import type { TableState } from '@sevenfold/cardstock/table-state';
 
-export type Theme = 'hearth' | 'ledger';
+export type Theme = 'hearth' | 'ledger' | 'dungeon';
 
 const KEY = { decks: 'sf.decks', table: 'sf.tablestate', theme: 'sf.theme' } as const;
 
@@ -61,7 +61,7 @@ export function saveTableState(state: TableState): void {
 
 export function loadTheme(): Theme | null {
   const t = read<string>(KEY.theme);
-  return t === 'hearth' || t === 'ledger' ? t : null;
+  return t === 'hearth' || t === 'ledger' || t === 'dungeon' ? t : null;
 }
 
 export function saveTheme(theme: Theme): void {

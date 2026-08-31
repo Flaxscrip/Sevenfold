@@ -51,7 +51,7 @@ const FIXTURES: Record<string, Fixture> = {
   sealedGranted: { item: mkItem('g', 'document', 4, 'SEALED'), face: granted('g', 4, 'SEALED') },
 };
 
-const THEMES = ['hearth', 'ledger'] as const;
+const THEMES = ['hearth', 'ledger', 'dungeon'] as const;
 
 function render(theme: string, f: Fixture): string {
   // The themed wrapper must NOT change what the Card renders — Card is theme-agnostic by design.
@@ -75,10 +75,12 @@ function semanticOf(html: string): Record<string, string | null> {
 }
 
 describe('rendering is theme-invariant', () => {
-  test('semantic state is identical under Hearth and Ledger for every card', () => {
+  test('semantic state is identical across EVERY theme for every card', () => {
     for (const [name, f] of Object.entries(FIXTURES)) {
-      const [hearth, ledger] = THEMES.map((t) => semanticOf(render(t, f)));
-      expect(ledger, `fixture "${name}" must render identical semantics in both themes`).toEqual(hearth);
+      const [first, ...rest] = THEMES.map((t) => semanticOf(render(t, f)));
+      for (const [i, other] of rest.entries()) {
+        expect(other, `fixture "${name}" must render identical semantics in ${THEMES[i + 1]} as in ${THEMES[0]}`).toEqual(first);
+      }
     }
   });
 
@@ -139,23 +141,28 @@ describe('tokens.css contract', () => {
   const root = vars(block(':root'));
   const hearth = vars(block('body\\.theme-hearth'));
   const ledger = vars(block('body\\.theme-ledger'));
+  const dungeon = vars(block('body\\.theme-dungeon'));
 
   const SEMANTIC = ['sens-public', 'sens-low', 'sens-medium', 'sens-high', 'sens-sealed', 'ver-common', 'ver-uncommon', 'ver-rare', 'ver-mythic', 'scope-shared', 'scope-private', 'lat-lit', 'lat-unlit', 'lat-apex', 'lat-edge', 'con-gold', 'con-cyan', 'con-violet', 'con-red', 'con-green', 'gate-human', 'gate-agent'];
 
   test('semantic tokens live in :root — a theme cannot remap them', () => {
     for (const t of SEMANTIC) {
       expect(root.has(t), `:root must define ${t}`).toBe(true);
-      expect(hearth.has(t), `hearth must not redefine semantic token ${t}`).toBe(false);
-      expect(ledger.has(t), `ledger must not redefine semantic token ${t}`).toBe(false);
+      for (const [name, set] of [['hearth', hearth], ['ledger', ledger], ['dungeon', dungeon]] as const) {
+        expect(set.has(t), `${name} must not redefine semantic token ${t}`).toBe(false);
+      }
     }
   });
 
-  test('both themes define the exact same surface-token set — nothing hidden in one theme', () => {
-    expect([...ledger].sort()).toEqual([...hearth].sort());
+  test('every theme defines the exact same surface-token set — nothing hidden in one theme', () => {
+    const base = [...hearth].sort();
+    expect([...ledger].sort(), 'ledger surface tokens match hearth').toEqual(base);
+    expect([...dungeon].sort(), 'dungeon surface tokens match hearth').toEqual(base);
   });
 
   test('the seal has a glyph (icon) form in every theme — never colour alone', () => {
     expect(hearth.has('seal-symbol')).toBe(true);
     expect(ledger.has('seal-symbol')).toBe(true);
+    expect(dungeon.has('seal-symbol')).toBe(true);
   });
 });

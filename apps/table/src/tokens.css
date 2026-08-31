@@ -75,3 +75,25 @@ body.theme-ledger {
   --seal-symbol: '\2713'; /* ✓ */
   --deck-edge: #d4d9e0;
 }
+
+/*
+ * Dungeon — the GAME theme (the first "presentation provider" beyond a pure re-skin). Same surface-token
+ * set as Hearth/Ledger (the theme-invariance test asserts this); only the costume differs. Deliberately
+ * OFFLINE-SAFE: no web fonts (this substrate is air-gap-clean), so the engraved-stone feel comes from a
+ * system serif stack + small-caps in styles.css, never a Google Fonts load. Ember accent (warm/warn) is
+ * distinct from Hearth's gold and Ledger's blue. The card flourishes (stone texture, rune-lock sealed) are
+ * CSS-only in styles.css — the Card's markup, and thus G1, is untouched.
+ */
+body.theme-dungeon {
+  --table-bg: radial-gradient(ellipse at 50% 0%, #241d2e 0%, #16121d 55%, #0d0a12 100%);
+  --card-bg: #1b1622;
+  --card-face-bg: #221a2b;
+  --ink: #dcc9a3;
+  --ink-dim: #93826a;
+  --accent: #e0742f;
+  --font-display: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Iowan Old Style', Georgia, serif;
+  --font-body: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --card-radius: 5px;
+  --seal-symbol: '\2742'; /* ❂ — an arcane seal */
+  --deck-edge: #3a2f22;
+}

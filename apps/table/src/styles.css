@@ -174,6 +174,27 @@ h1 small { display: block; font-size: 11px; letter-spacing: 0.2em; color: var(--
 .face.obsidian { background: var(--sens-sealed); }
 .obsidian-mark { color: #4a4458; font-size: 22px; }
 
+/* ══ Dungeon theme — the game world's card flourishes ═══════════════════════════
+   Reskin is via tokens (tokens.css); these add the costume: carved-stone cards, an
+   ember rune-lock for SEALED, engraved small-caps labels, an ember reveal ritual.
+   CSS-ONLY by design — it never touches the Card's markup, so G1 and the
+   theme-invariance contract are untouched (the sealed card still emits no veracity
+   border / no tier badge; here it just glows like a locked monolith). */
+body.theme-dungeon .frame {
+  box-shadow: inset 0 0 0 1px #2c2417, inset 0 1px 0 rgba(224, 116, 47, 0.06);
+  background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.014) 0 2px, transparent 2px 6px);
+}
+body.theme-dungeon .type-line .kind,
+body.theme-dungeon .type-line .sens,
+body.theme-dungeon .badge { font-variant: small-caps; letter-spacing: 0.09em; }
+body.theme-dungeon .face-content { font-variant: small-caps; letter-spacing: 0.04em; }
+/* SEALED = an obsidian monolith with a glowing ember rune-lock (still only the seal — G1). */
+body.theme-dungeon .frame.s-sealed { border-top-color: #2a2118; box-shadow: inset 0 0 0 1px #2a2118, inset 0 0 32px rgba(224, 116, 47, 0.07); }
+body.theme-dungeon .face.obsidian { background: #100d16; }
+body.theme-dungeon .obsidian-mark { color: #d0792d; font-size: 26px; text-shadow: 0 0 18px rgba(224, 116, 47, 0.55); }
+/* The reveal ritual — ember, engraved. Still fires the real Signet step-up; the costume never changes the gate. */
+body.theme-dungeon .reveal-btn { font-variant: small-caps; letter-spacing: 0.06em; }
+
 .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .foot-tags { display: flex; align-items: center; gap: 5px; }
 /* scope (partition origin) — the third frame axis (Fable countersign). Icon + text, never colour

@@ -656,6 +656,9 @@ export function App(): React.JSX.Element {
             <button className={theme === 'ledger' ? 'active' : ''} onClick={() => pickTheme('ledger')}>
               Ledger
             </button>
+            <button className={theme === 'dungeon' ? 'active' : ''} onClick={() => pickTheme('dungeon')}>
+              Dungeon
+            </button>
           </div>
         </div>
       </header>
